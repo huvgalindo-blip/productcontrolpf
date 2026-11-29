@@ -1,14 +1,13 @@
 /**
  * ============================================================
- * MÓDULO: PRODUCCIÓN (v4.5 - Categorías en Pedidos)
+ * MÓDULO: PRODUCCIÓN (v4.6 - Control de errores de fecha)
  * ============================================================
  */
 
 let fechaActualProduccion = null;
 
-// ... (El resto de funciones de cálculo se mantienen igual) ...
-
 function obtenerProduccionDia(datos, fecha) {
+    if (!datos.produccion) datos.produccion = {}; // Prevención
     if (!datos.produccion[fecha]) {
         datos.produccion[fecha] = {
             inventarioInicial: {},
@@ -63,6 +62,10 @@ function calcularTotalPedido(productos) {
     }
     return total;
 }
+
+// ============================================================
+// 3.1 STOCK DE BOLAS
+// ============================================================
 
 function obtenerStockBolasInicial(datos, fecha) {
     const produccion = obtenerProduccionDia(datos, fecha);
@@ -139,6 +142,10 @@ function calcularEstadoStockBolas(datos, fecha) {
     return resultado;
 }
 
+// ============================================================
+// 4. RENDERIZADO COMPLETO
+// ============================================================
+
 function renderizarProduccion(fechaParam) {
     const container = document.getElementById('vista-container');
     container.innerHTML = '<div class="loading">Cargando producción...</div>';
@@ -154,6 +161,9 @@ function renderizarProduccion(fechaParam) {
                 
             fechaActualProduccion = fecha;
 
+            // CONTROL DE ERRORES: Aseguramos que las estructuras existen
+            if (!datos) throw new Error("No se han podido cargar los datos.");
+            if (!datos.produccion) datos.produccion = {};
             if (!datos.produccion[fecha]) {
                 datos.produccion[fecha] = {
                     inventarioInicial: {},
@@ -389,6 +399,7 @@ function renderizarProduccion(fechaParam) {
                         </table>
                     </div>
 
+                    <!-- RESUMEN OPERATIVO -->
                     <div class="vista-header" style="margin-top: 20px;">
                         <h3>📊 Resumen de Producción</h3>
                     </div>
@@ -459,8 +470,6 @@ function renderizarProduccion(fechaParam) {
         }
     }, 50);
 }
-
-// ... (El resto de funciones: actualizarVistaSinReRender, cambiarFechaProduccion, etc., se mantienen exactamente igual) ...
 
 function actualizarVistaSinReRender() {
     renderizarProduccion();

@@ -1,13 +1,10 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v2 - Conectado a Supabase)
+ * MÓDULO: DATOS (v3 - Supabase Blindado)
  * ============================================================
  */
 
-// ============================================================
-// 1. CONSTANTES Y CONEXIÓN A SUPABASE
-// ============================================================
-
+// 1. CONSTANTES GLOBALES
 const CONSTANTES = {
     DIAS_SEMANA: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
     MESES: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
@@ -18,20 +15,25 @@ const CONSTANTES = {
     CLAVE_BACKUP: 'qualityPizzaData_backup'
 };
 
-// TUS CLAVES DE SUPABASE (CORREGIDAS)
+// 2. CONEXIÓN A SUPABASE
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O';
 
-// Inicializar el cliente de Supabase
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let supabaseClient = null;
+try {
+    if (typeof window.supabase !== 'undefined') {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    } else {
+        console.error("❌ Librería de Supabase no cargada en el index.html");
+    }
+} catch (e) {
+    console.error("❌ Error al inicializar Supabase:", e);
+}
 
-// Variable en memoria para que la app funcione rápido
+// Variable en memoria
 let datosEnMemoria = null;
 
-// ============================================================
-// 2. DATOS POR DEFECTO (SEED DATA)
-// ============================================================
-
+// 3. DATOS POR DEFECTO (SEED DATA)
 const DATOS_POR_DEFECTO = {
     productos: [
         { id: 1, nombre: "Pequeña", precioCosto: 0.09, precioVenta: 0.75, activo: true },
@@ -60,12 +62,7 @@ const DATOS_POR_DEFECTO = {
         { id: 2, codigo: "6.0", nombre: "GOYOS CIUDAD QUESADA (COMARCA)", categoria: "Envío 24 horas", activo: true },
         { id: 3, codigo: "8.0", nombre: "LITTOS ALTET", categoria: "Envío 24 horas", activo: true },
         { id: 4, codigo: "10.0", nombre: "SERVIPIZZA GUARDAMAR", categoria: "Envío 24 horas", activo: true },
-        { id: 5, codigo: "11.0", nombre: "SERVIPIZZA ROJALES", categoria: "Envío 24 horas", activo: true },
-        { id: 6, codigo: "12.0", nombre: "SERVIPIZZA ALMORADÍ", categoria: "Envío 24 horas", activo: true },
-        { id: 7, codigo: "13.0", nombre: "SERVIPIZZA SANTOMERA", categoria: "Envío 24 horas", activo: true },
-        { id: 8, codigo: "14.0", nombre: "SERVIPIZZA TORRE PACHECO", categoria: "Envío 24 horas", activo: true },
-        { id: 9, codigo: "15.0", nombre: "SERVIPIZZA SAN JUAN", categoria: "Envío 24 horas", activo: true },
-        { id: 10, codigo: "16.0", nombre: "SERVIPIZZA CREVILLENTE", categoria: "Envío 24 horas", activo: true }
+        { id: 5, codigo: "11.0", nombre: "SERVIPIZZA ROJALES", categoria: "Envío 24 horas", activo: true }
     ],
     configuracion: {
         costeManoObraHora: 7.24,
@@ -87,25 +84,26 @@ const DATOS_POR_DEFECTO = {
 };
 
 // ============================================================
-// 3. PERSISTENCIA (SUPABASE + FALLBACK LOCAL)
+// 4. PERSISTENCIA (SUPABASE + FALLBACK LOCAL)
 // ============================================================
 
 async function cargarDatos() {
     try {
         if (datosEnMemoria) return datosEnMemoria;
 
-        const { data, error } = await supabase
+        if (!supabaseClient) {
+            throw new Error("Cliente Supabase no inicializado");
+        }
+
+        const { data, error } = await supabaseClient
             .from('app_data')
             .select('data')
             .eq('id', 1)
             .single();
 
-        if (error) {
-            console.error('Error al leer de Supabase:', error);
-            throw error;
-        }
+        if (error) throw error;
 
-        // Si la nube está vacía (primera vez), subimos los datos por defecto
+        // Si la nube está vacía (primera vez)
         if (!data || !data.data || Object.keys(data.data).length === 0) {
             console.log('☁️ Nube vacía. Subiendo datos por defecto...');
             datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
@@ -114,12 +112,11 @@ async function cargarDatos() {
         }
 
         datosEnMemoria = asegurarEstructuraDatos(data.data);
-        
         try { localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datosEnMemoria)); } catch(e) {}
         
         return datosEnMemoria;
     } catch (error) {
-        console.error('❌ Error crítico cargando de Supabase. Usando caché local.', error);
+        console.error('❌ Error cargando de Supabase. Usando caché local.', error);
         
         const local = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
         if (local) {
@@ -127,7 +124,8 @@ async function cargarDatos() {
             return datosEnMemoria;
         }
         
-        return JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
+        datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
+        return datosEnMemoria;
     }
 }
 
@@ -135,7 +133,9 @@ async function guardarDatos(datos, reintentos = 0) {
     try {
         datosEnMemoria = datos;
 
-        const { error } = await supabase
+        if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
+
+        const { error } = await supabaseClient
             .from('app_data')
             .update({ data: datos, updated_at: new Date() })
             .eq('id', 1);
@@ -188,18 +188,10 @@ function asegurarEstructuraDatos(datos) {
     return d;
 }
 
-// ============================================================
-// 4. GENERADOR DE IDs
-// ============================================================
-
 function generarId(coleccion) {
     if (!Array.isArray(coleccion) || coleccion.length === 0) return 1;
     return Math.max(...coleccion.map(i => i.id || 0)) + 1;
 }
-
-// ============================================================
-// 5. HELPERS DE FECHA
-// ============================================================
 
 function obtenerFechaActual() {
     return new Date().toISOString().split('T')[0];

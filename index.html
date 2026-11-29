@@ -22,7 +22,7 @@
                 <button class="nav-btn" data-vista="clientes">👥 Clientes</button>
                 <button class="nav-btn" data-vista="productos">📦 Productos</button>
                 <button class="nav-btn" data-vista="configuracion">⚙️ Config</button>
-                <!-- BOTÓN DE CERRAR SESIÓN AÑADIDO AQUÍ -->
+                <!-- BOTÓN DE CERRAR SESIÓN -->
                 <button class="nav-btn" onclick="cerrarSesion()" style="color: #ff6b6b; border-left: 1px solid rgba(255,255,255,0.2); margin-left: 10px;">🚪 Salir</button>
             </div>
             <div class="nav-hamburger" id="nav-hamburger">
@@ -37,8 +37,9 @@
         <div id="notification" class="notification hidden"></div>
     </div>
 
-    <!-- jsPDF (CDN) -->
+    <!-- LIBRERÍAS EXTERNAS (Deben ir ANTES de tus scripts) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <!-- Módulos de la app -->
     <script src="js/datos.js"></script>
@@ -56,13 +57,7 @@
     <script src="js/ui.js"></script>
     <script src="js/app.js"></script>
 
-    <!-- NUEVO SCRIPT DE LOGIN (SIEMPRE EL ÚLTIMO) -->
+    <!-- SCRIPT DE LOGIN -->
     <script src="js/login.js"></script>
-    
-    <!-- jsPDF (CDN) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    
-    <!-- NUEVO: Supabase Client (CDN) -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </body>
 </html>

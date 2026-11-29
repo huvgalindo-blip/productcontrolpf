@@ -1,20 +1,11 @@
 /**
  * ============================================================
- * MÓDULO: DATOS
- * ============================================================
- * Responsabilidades:
- *   - Constantes globales de la aplicación
- *   - Datos por defecto (seed data)
- *   - Persistencia en localStorage (cargar/guardar/backup)
- *   - Validación de estructura de datos
- *   - Helpers de fecha
- * 
- * Dependencias: ninguna
+ * MÓDULO: DATOS (v2 - Conectado a Supabase)
  * ============================================================
  */
 
 // ============================================================
-// 1. CONSTANTES GLOBALES
+// 1. CONSTANTES Y CONEXIÓN A SUPABASE
 // ============================================================
 
 const CONSTANTES = {
@@ -26,6 +17,16 @@ const CONSTANTES = {
     CLAVE_LOCALSTORAGE: 'qualityPizzaData',
     CLAVE_BACKUP: 'qualityPizzaData_backup'
 };
+
+// TUS CLAVES DE SUPABASE (CORREGIDAS)
+const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O';
+
+// Inicializar el cliente de Supabase
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Variable en memoria para que la app funcione rápido
+let datosEnMemoria = null;
 
 // ============================================================
 // 2. DATOS POR DEFECTO (SEED DATA)
@@ -55,16 +56,16 @@ const DATOS_POR_DEFECTO = {
         { id: 20, nombre: "Grand 50", precioCosto: 0.30, precioVenta: 2.20, activo: true }
     ],
     clientes: [
-        { id: 1, codigo: "5.0", nombre: "LA HOYA ROSARIO MONTERO BOIX", activo: true },
-        { id: 2, codigo: "6.0", nombre: "GOYOS CIUDAD QUESADA (COMARCA)", activo: true },
-        { id: 3, codigo: "8.0", nombre: "LITTOS ALTET", activo: true },
-        { id: 4, codigo: "10.0", nombre: "SERVIPIZZA GUARDAMAR", activo: true },
-        { id: 5, codigo: "11.0", nombre: "SERVIPIZZA ROJALES", activo: true },
-        { id: 6, codigo: "12.0", nombre: "SERVIPIZZA ALMORADÍ", activo: true },
-        { id: 7, codigo: "13.0", nombre: "SERVIPIZZA SANTOMERA", activo: true },
-        { id: 8, codigo: "14.0", nombre: "SERVIPIZZA TORRE PACHECO", activo: true },
-        { id: 9, codigo: "15.0", nombre: "SERVIPIZZA SAN JUAN", activo: true },
-        { id: 10, codigo: "16.0", nombre: "SERVIPIZZA CREVILLENTE", activo: true }
+        { id: 1, codigo: "5.0", nombre: "LA HOYA ROSARIO MONTERO BOIX", categoria: "Envío 24 horas", activo: true },
+        { id: 2, codigo: "6.0", nombre: "GOYOS CIUDAD QUESADA (COMARCA)", categoria: "Envío 24 horas", activo: true },
+        { id: 3, codigo: "8.0", nombre: "LITTOS ALTET", categoria: "Envío 24 horas", activo: true },
+        { id: 4, codigo: "10.0", nombre: "SERVIPIZZA GUARDAMAR", categoria: "Envío 24 horas", activo: true },
+        { id: 5, codigo: "11.0", nombre: "SERVIPIZZA ROJALES", categoria: "Envío 24 horas", activo: true },
+        { id: 6, codigo: "12.0", nombre: "SERVIPIZZA ALMORADÍ", categoria: "Envío 24 horas", activo: true },
+        { id: 7, codigo: "13.0", nombre: "SERVIPIZZA SANTOMERA", categoria: "Envío 24 horas", activo: true },
+        { id: 8, codigo: "14.0", nombre: "SERVIPIZZA TORRE PACHECO", categoria: "Envío 24 horas", activo: true },
+        { id: 9, codigo: "15.0", nombre: "SERVIPIZZA SAN JUAN", categoria: "Envío 24 horas", activo: true },
+        { id: 10, codigo: "16.0", nombre: "SERVIPIZZA CREVILLENTE", categoria: "Envío 24 horas", activo: true }
     ],
     configuracion: {
         costeManoObraHora: 7.24,
@@ -73,120 +74,87 @@ const DATOS_POR_DEFECTO = {
     produccion: {},
     ordenesAmasado: {},
     tiposBola: {
-        "Pequeña": {
-            peso: 160,
-            configuraciones: [
-                { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] },
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }
-            ],
-            productosDestino: ["Pequeña", "M.Refinata", "Pequeña 25", "Allar 24x15"]
-        },
-        "Peq 190": {
-            peso: 190,
-            configuraciones: [
-                { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] },
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }
-            ],
-            productosDestino: ["Peq 190", "cuad. 28x28"]
-        },
-        "Mediana": {
-            peso: 260,
-            configuraciones: [
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10] },
-                { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }
-            ],
-            productosDestino: ["Mediana", "Med.28", "P.Americana", "G.Refinata", "Med.32", "Allar 30x18"]
-        },
-        "Grande": {
-            peso: 460,
-            configuraciones: [
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [6] }
-            ],
-            productosDestino: ["Grande", "Med. America"]
-        },
-        "Plancha": {
-            peso: 600,
-            configuraciones: [
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [3] }
-            ],
-            productosDestino: ["Plancha", "G.America", "Grand 50"]
-        },
-        "Single": {
-            peso: 110,
-            configuraciones: [
-                { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [15] }
-            ],
-            productosDestino: ["Single", "Piadina"]
-        },
-        "Grande 360": {
-            peso: 360,
-            configuraciones: [
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [6] }
-            ],
-            productosDestino: ["Med.35"]
-        },
-        "Pinsa Pequeña": {
-            peso: 160,
-            configuraciones: [
-                { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] },
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8] }
-            ],
-            productosDestino: ["Pinsa Pequeña"]
-        },
-        "Pinsa Mediana": {
-            peso: 260,
-            configuraciones: [
-                { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8] },
-                { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }
-            ],
-            productosDestino: ["Pinsa Mediana"]
-        }
+        "Pequeña": { peso: 160, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }], productosDestino: ["Pequeña", "M.Refinata", "Pequeña 25", "Allar 24x15"] },
+        "Peq 190": { peso: 190, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }], productosDestino: ["Peq 190", "cuad. 28x28"] },
+        "Mediana": { peso: 260, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10] }, { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }], productosDestino: ["Mediana", "Med.28", "P.Americana", "G.Refinata", "Med.32", "Allar 30x18"] },
+        "Grande": { peso: 460, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [6] }], productosDestino: ["Grande", "Med. America"] },
+        "Plancha": { peso: 600, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [3] }], productosDestino: ["Plancha", "G.America", "Grand 50"] },
+        "Single": { peso: 110, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [15] }], productosDestino: ["Single", "Piadina"] },
+        "Grande 360": { peso: 360, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [6] }], productosDestino: ["Med.35"] },
+        "Pinsa Pequeña": { peso: 160, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8] }], productosDestino: ["Pinsa Pequeña"] },
+        "Pinsa Mediana": { peso: 260, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8] }, { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }], productosDestino: ["Pinsa Mediana"] }
     }
 };
 
 // ============================================================
-// 3. PERSISTENCIA (localStorage)
+// 3. PERSISTENCIA (SUPABASE + FALLBACK LOCAL)
 // ============================================================
 
-/**
- * Carga los datos desde localStorage.
- * Si no existen, guarda los datos por defecto y los devuelve.
- * Siempre garantiza que la estructura sea válida.
- */
-function cargarDatos() {
+async function cargarDatos() {
     try {
-        const datosGuardados = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
-        if (datosGuardados) {
-            const datos = JSON.parse(datosGuardados);
-            return asegurarEstructuraDatos(datos);
+        if (datosEnMemoria) return datosEnMemoria;
+
+        const { data, error } = await supabase
+            .from('app_data')
+            .select('data')
+            .eq('id', 1)
+            .single();
+
+        if (error) {
+            console.error('Error al leer de Supabase:', error);
+            throw error;
         }
-        // Primera vez: guardar por defecto y devolver copia
-        guardarDatos(DATOS_POR_DEFECTO);
-        return JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
+
+        // Si la nube está vacía (primera vez), subimos los datos por defecto
+        if (!data || !data.data || Object.keys(data.data).length === 0) {
+            console.log('☁️ Nube vacía. Subiendo datos por defecto...');
+            datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
+            await guardarDatos(datosEnMemoria);
+            return datosEnMemoria;
+        }
+
+        datosEnMemoria = asegurarEstructuraDatos(data.data);
+        
+        try { localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datosEnMemoria)); } catch(e) {}
+        
+        return datosEnMemoria;
     } catch (error) {
-        console.error('Error al cargar datos:', error);
+        console.error('❌ Error crítico cargando de Supabase. Usando caché local.', error);
+        
+        const local = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
+        if (local) {
+            datosEnMemoria = asegurarEstructuraDatos(JSON.parse(local));
+            return datosEnMemoria;
+        }
+        
         return JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
     }
 }
 
-/**
- * Guarda los datos en localStorage con reintentos.
- * También crea un backup automático.
- */
-function guardarDatos(datos, reintentos = 0) {
+async function guardarDatos(datos, reintentos = 0) {
     try {
-        const datosStr = JSON.stringify(datos);
-        localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, datosStr);
-        
-        // Backup automático (silencioso si falla)
+        datosEnMemoria = datos;
+
+        const { error } = await supabase
+            .from('app_data')
+            .update({ data: datos, updated_at: new Date() })
+            .eq('id', 1);
+
+        if (error) throw error;
+
         try {
-            localStorage.setItem(CONSTANTES.CLAVE_BACKUP, datosStr);
-        } catch (e) {
-            console.warn('No se pudo crear backup:', e);
-        }
+            localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
+            localStorage.setItem(CONSTANTES.CLAVE_BACKUP, JSON.stringify(datos));
+        } catch (e) {}
+        
         return true;
     } catch (error) {
-        console.error('Error al guardar datos:', error);
+        console.error('❌ Error al guardar en Supabase:', error);
+        
+        try {
+            localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
+        } catch (e) {}
+        
         if (reintentos < CONSTANTES.MAX_REINTENTOS_GUARDADO) {
             return guardarDatos(datos, reintentos + 1);
         }
@@ -194,9 +162,6 @@ function guardarDatos(datos, reintentos = 0) {
     }
 }
 
-/**
- * Restaura los datos desde el backup automático.
- */
 function restaurarBackup() {
     try {
         const backup = localStorage.getItem(CONSTANTES.CLAVE_BACKUP);
@@ -206,15 +171,10 @@ function restaurarBackup() {
         }
         return false;
     } catch (error) {
-        console.error('Error al restaurar backup:', error);
         return false;
     }
 }
 
-/**
- * Asegura que la estructura de datos tenga todas las propiedades necesarias.
- * Evita errores si el localStorage está corrupto o es de una versión antigua.
- */
 function asegurarEstructuraDatos(datos) {
     const d = datos || {};
     if (!Array.isArray(d.productos)) d.productos = DATOS_POR_DEFECTO.productos;
@@ -232,9 +192,6 @@ function asegurarEstructuraDatos(datos) {
 // 4. GENERADOR DE IDs
 // ============================================================
 
-/**
- * Genera un nuevo ID incremental para una colección.
- */
 function generarId(coleccion) {
     if (!Array.isArray(coleccion) || coleccion.length === 0) return 1;
     return Math.max(...coleccion.map(i => i.id || 0)) + 1;
@@ -244,26 +201,16 @@ function generarId(coleccion) {
 // 5. HELPERS DE FECHA
 // ============================================================
 
-/**
- * Devuelve la fecha actual en formato YYYY-MM-DD.
- */
 function obtenerFechaActual() {
     return new Date().toISOString().split('T')[0];
 }
 
-/**
- * Formatea una fecha YYYY-MM-DD a DD/MM/YYYY.
- */
 function formatearFecha(fecha) {
     if (!fecha) return '';
     const p = fecha.split('-');
     return `${p[2]}/${p[1]}/${p[0]}`;
 }
 
-/**
- * Formatea una fecha a texto largo en español.
- * Ejemplo: "lunes, 14 de septiembre de 2026"
- */
 function formatearFechaLarga(fecha) {
     if (!fecha) return '';
     return new Date(fecha).toLocaleDateString('es-ES', {
@@ -274,9 +221,6 @@ function formatearFechaLarga(fecha) {
     });
 }
 
-/**
- * Devuelve la fecha siguiente a la indicada.
- */
 function obtenerFechaSiguiente(fecha) {
     const d = new Date(fecha);
     d.setDate(d.getDate() + 1);

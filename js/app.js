@@ -1,33 +1,12 @@
 /**
  * ============================================================
- * MÓDULO: APP (PUNTO DE ENTRADA)
- * ============================================================
- * Responsabilidades:
- *   - Inicializar la aplicación al cargar el DOM
- *   - Verificar que los módulos estén cargados
- *   - Configurar eventos globales
- *   - Arrancar con la vista de producción
- * 
- * Dependencias: TODOS los módulos anteriores
- * Orden de carga en index.html: debe ser el último
+ * MÓDULO: APP (PUNTO DE ENTRADA) - v1.2 (Cloud Sync)
  * ============================================================
  */
 
-// ============================================================
-// VERSIÓN DE LA APP
-// ============================================================
+const APP_VERSION = '1.2.0';
 
-const APP_VERSION = '1.1.0';
-
-// ============================================================
-// INICIALIZACIÓN
-// ============================================================
-
-/**
- * Arranca la aplicación.
- * Se llama una sola vez cuando el DOM está listo.
- */
-function inicializarApp() {
+async function inicializarApp() {
     console.log('');
     console.log('🍕 ============================================');
     console.log(`🍕  Quality Pizzafresh — Control de Producción`);
@@ -35,20 +14,21 @@ function inicializarApp() {
     console.log(`🍕  ${new Date().toLocaleString('es-ES')}`);
     console.log('🍕 ============================================');
 
-    // --- Verificar que los módulos críticos estén cargados ---
+    // --- 1. ESPERAR A LOS DATOS DE SUPABASE ---
+    let datos = null;
+    try {
+        datos = await cargarDatos();
+        console.log('☁️ Datos sincronizados con Supabase (o caché local)');
+    } catch (error) {
+        console.error('❌ Error crítico cargando datos iniciales:', error);
+    }
+
+    // --- 2. Verificar módulos críticos ---
     const modulosRequeridos = [
-        'cargarDatos',
-        'guardarDatos',
-        'cambiarVista',
-        'configurarEventos',
-        'renderizarProduccion',
-        'renderizarOrdenAmasado',
-        'renderizarCalculadoraMasa',
-        'renderizarEtiquetas',
-        'renderizarClientes',
-        'renderizarProductos',
-        'renderizarDashboard',
-        'renderizarConfiguracion'
+        'cargarDatos', 'guardarDatos', 'cambiarVista', 'configurarEventos',
+        'renderizarProduccion', 'renderizarOrdenAmasado', 'renderizarCalculadoraMasa',
+        'renderizarEtiquetas', 'renderizarClientes', 'renderizarProductos',
+        'renderizarDashboard', 'renderizarConfiguracion'
     ];
 
     const modulosFaltantes = modulosRequeridos.filter(
@@ -62,12 +42,8 @@ function inicializarApp() {
             container.innerHTML = `
                 <div class="vista active">
                     <div class="vista-error">
-                        <h3>❌ Error al inicializar la aplicación</h3>
-                        <p>Faltan los siguientes módulos: <strong>${modulosFaltantes.join(', ')}</strong></p>
-                        <p style="font-size: 0.85rem; margin-top: 10px;">
-                            Comprueba que todos los scripts estén cargados correctamente en <code>index.html</code>.
-                        </p>
-                        <button class="btn btn-primary" onclick="location.reload()">🔄 Recargar</button>
+                        <h3>❌ Error al inicializar</h3>
+                        <p>Faltan módulos: <strong>${modulosFaltantes.join(', ')}</strong></p>
                     </div>
                 </div>
             `;
@@ -75,51 +51,34 @@ function inicializarApp() {
         return;
     }
 
-    // --- Cargar datos iniciales ---
-    try {
-        const datos = cargarDatos();
-        console.log('📊 Datos cargados:');
-        console.log(`   • Clientes: ${datos.clientes.length}`);
-        console.log(`   • Productos: ${datos.productos.length}`);
-        console.log(`   • Días de producción: ${Object.keys(datos.produccion || {}).length}`);
-        console.log(`   • Órdenes de amasado: ${Object.keys(datos.ordenesAmasado || {}).length}`);
-        console.log(`   • Recetas de masa: ${Object.keys(datos.recetasMasa || {}).length}`);
-        console.log(`   • Etiquetas generadas: ${(datos.historialEtiquetas || []).length}`);
-    } catch (error) {
-        console.error('❌ Error al cargar datos iniciales:', error);
+    // --- 3. Mostrar resumen en consola ---
+    if (datos) {
+        try {
+            console.log('📊 Datos cargados:');
+            console.log(`   • Clientes: ${datos.clientes?.length || 0}`);
+            console.log(`   • Productos: ${datos.productos?.length || 0}`);
+            console.log(`   • Días de producción: ${Object.keys(datos.produccion || {}).length}`);
+            console.log(`   • Órdenes de amasado: ${Object.keys(datos.ordenesAmasado || {}).length}`);
+        } catch (e) {
+            console.warn('⚠️ Error mostrando resumen de datos', e);
+        }
     }
 
-    // --- Verificar jsPDF (para el módulo de etiquetas) ---
-    const jspdfCargado = typeof window.jspdf !== 'undefined' || typeof window.jsPDF !== 'undefined';
-    if (!jspdfCargado) {
-        console.warn('⚠️ jsPDF no está cargado. El generador de etiquetas no podrá crear PDFs.');
+    // --- 4. Verificar jsPDF ---
+    if (typeof window.jspdf === 'undefined' && typeof window.jsPDF === 'undefined') {
+        console.warn('⚠️ jsPDF no está cargado.');
     } else {
         console.log('✅ jsPDF cargado correctamente');
     }
 
-    // --- Configurar eventos globales (nav, teclas, menú) ---
+    // --- 5. Configurar eventos y arrancar ---
     configurarEventos();
-
-    // --- Arrancar en la vista de producción ---
     cambiarVista('produccion');
 
-    // --- Logs finales ---
     console.log('');
     console.log('✅ Aplicación inicializada correctamente');
-    console.log('💡 Atajos de teclado:');
-    console.log('   • Ctrl+1 → Producción');
-    console.log('   • Ctrl+2 → Dashboard');
-    console.log('   • Ctrl+3 → Amasado');
-    console.log('   • Ctrl+4 → Etiquetas');
-    console.log('   • Ctrl+5 → Clientes');
-    console.log('   • Ctrl+6 → Productos');
-    console.log('   • Ctrl+7 → Configuración');
-    console.log('   • Esc    → Cerrar formularios');
+    console.log('💡 Atajos: Ctrl+1..7, Esc');
     console.log('');
 }
-
-// ============================================================
-// DISPARADOR DE ARRANQUE
-// ============================================================
 
 document.addEventListener('DOMContentLoaded', inicializarApp);

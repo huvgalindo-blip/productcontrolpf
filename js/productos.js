@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: PRODUCTOS (v4 - Con Uds. por Caja)
+ * MÓDULO: PRODUCTOS (v5 - A prueba de errores)
  * ============================================================
  */
 
@@ -12,7 +12,7 @@ function crearProductoVacio() {
         precioVenta: 0,
         activo: true,
         tipoBola: null,
-        unidadesPorCaja: 10, // <-- NUEVO: Valor por defecto
+        unidadesPorCaja: 10,
         pesoNeto: "",
         formato: "",
         ingredientesES: "",
@@ -32,33 +32,41 @@ function asegurarEstructuraProducto(producto) {
     return Object.assign({}, plantilla, producto);
 }
 
+// COMPROBACIÓN A PRUEBA DE BALAS: Si datos.productos no es un array, devuelve un array vacío
 function obtenerProductosActivos(datos) {
+    if (!datos || !Array.isArray(datos.productos)) return [];
     return datos.productos.filter(p => p.activo === true);
 }
 
 function obtenerPrecioVenta(datos, nombre) {
+    if (!datos || !Array.isArray(datos.productos)) return 0;
     const p = datos.productos.find(x => x.nombre === nombre && x.activo);
     return p ? p.precioVenta : 0;
 }
 
 function obtenerPrecioCosto(datos, nombre) {
+    if (!datos || !Array.isArray(datos.productos)) return 0;
     const p = datos.productos.find(x => x.nombre === nombre && x.activo);
     return p ? p.precioCosto : 0;
 }
 
 function obtenerProductoPorNombre(datos, nombre) {
+    if (!datos || !Array.isArray(datos.productos)) return null;
     return datos.productos.find(p => p.nombre === nombre && p.activo) || null;
 }
 
 function obtenerTiposBolaDisponibles() {
     const datos = cargarDatos();
-    const tipos = datos.tiposBola || {};
-    return Object.keys(tipos);
+    if (!datos || !datos.tiposBola) return [];
+    return Object.keys(datos.tiposBola);
 }
 
 function renderizarProductos() {
     const container = document.getElementById('vista-container');
     const datos = cargarDatos();
+
+    // Si datos.productos no existe, lo creamos vacío para que no falle
+    if (!Array.isArray(datos.productos)) datos.productos = [];
 
     datos.productos = datos.productos.map(asegurarEstructuraProducto);
 
@@ -207,7 +215,7 @@ function mostrarFormularioProducto() {
     document.getElementById('producto-tipoBola').value = '';
     document.getElementById('producto-precioCosto').value = '';
     document.getElementById('producto-precioVenta').value = '';
-    document.getElementById('producto-unidadesPorCaja').value = '10'; // Por defecto
+    document.getElementById('producto-unidadesPorCaja').value = '10';
     document.getElementById('producto-editando-id').value = '';
     document.getElementById('producto-nombre').focus();
 }
@@ -235,13 +243,9 @@ function guardarProducto() {
         document.getElementById('producto-tipoBola').focus();
         return;
     }
-    if (unidadesPorCaja < 1) {
-        mostrarNotificacion('❌ Las unidades por caja deben ser mayor que 0', 'error');
-        document.getElementById('producto-unidadesPorCaja').focus();
-        return;
-    }
 
     const datos = cargarDatos();
+    if (!Array.isArray(datos.productos)) datos.productos = [];
 
     if (editandoId) {
         const producto = datos.productos.find(p => p.id === parseInt(editandoId));
@@ -325,7 +329,7 @@ function reactivarProducto(id) {
     mostrarNotificacion(`✅ Producto "${producto.nombre}" reactivado`, 'success');
 }
 
-// FICHA TÉCNICA (Se mantiene igual que antes)
+// FICHA TÉCNICA
 function editarFichaTecnicaProducto(id) {
     const datos = cargarDatos();
     const producto = datos.productos.find(p => p.id === id);
@@ -337,10 +341,10 @@ function editarFichaTecnicaProducto(id) {
     const defecto = {
         pesoNeto: '',
         formato: '',
-        ingredientesES: 'Harina de trigo (gluten), agua, sal, levadura, aceite de oliva.',
-        ingredientesPT: 'Farinha de trigo (glúten), água, sal, fermento, azeite de oliva.',
-        ingredientesFR: 'Farine de blé (gluten), eau, sel, levure, huile d\'olive.',
-        ingredientesEN: 'Wheat flour (gluten), water, salt, yeast, olive oil.',
+        ingredientesES: '**Harina de trigo (gluten)**, agua, sal, levadura, aceite de oliva.',
+        ingredientesPT: '**Farinha de trigo (glúten)**, água, sal, fermento, azeite de oliva.',
+        ingredientesFR: '**Farine de blé (gluten)**, eau, sel, levure, huile d\'olive.',
+        ingredientesEN: '**Wheat flour (gluten)**, water, salt, yeast, olive oil.',
         alergenosES: 'SOJA Y MOSTARDA.',
         alergenosPT: 'SOJA E MOSTARDA.',
         alergenosFR: 'SOJA ET MOUTARDE.',

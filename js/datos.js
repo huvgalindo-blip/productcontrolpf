@@ -1,10 +1,9 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v3 - Supabase Blindado)
+ * MÓDULO: DATOS (v4 - Conexión Nube Definitiva)
  * ============================================================
  */
 
-// 1. CONSTANTES GLOBALES
 const CONSTANTES = {
     DIAS_SEMANA: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
     MESES: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
@@ -15,25 +14,22 @@ const CONSTANTES = {
     CLAVE_BACKUP: 'qualityPizzaData_backup'
 };
 
-// 2. CONEXIÓN A SUPABASE
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O';
 
 let supabaseClient = null;
 try {
     if (typeof window.supabase !== 'undefined') {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    } else {
-        console.error("❌ Librería de Supabase no cargada en el index.html");
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            auth: { persistSession: false }
+        });
     }
 } catch (e) {
-    console.error("❌ Error al inicializar Supabase:", e);
+    console.error("❌ Error inicializando Supabase:", e);
 }
 
-// Variable en memoria
 let datosEnMemoria = null;
 
-// 3. DATOS POR DEFECTO (SEED DATA)
 const DATOS_POR_DEFECTO = {
     productos: [
         { id: 1, nombre: "Pequeña", precioCosto: 0.09, precioVenta: 0.75, activo: true },
@@ -64,10 +60,7 @@ const DATOS_POR_DEFECTO = {
         { id: 4, codigo: "10.0", nombre: "SERVIPIZZA GUARDAMAR", categoria: "Envío 24 horas", activo: true },
         { id: 5, codigo: "11.0", nombre: "SERVIPIZZA ROJALES", categoria: "Envío 24 horas", activo: true }
     ],
-    configuracion: {
-        costeManoObraHora: 7.24,
-        diasCaducidad: 19
-    },
+    configuracion: { costeManoObraHora: 7.24, diasCaducidad: 19 },
     produccion: {},
     ordenesAmasado: {},
     tiposBola: {
@@ -83,27 +76,24 @@ const DATOS_POR_DEFECTO = {
     }
 };
 
-// ============================================================
-// 4. PERSISTENCIA (SUPABASE + FALLBACK LOCAL)
-// ============================================================
-
 async function cargarDatos() {
     try {
         if (datosEnMemoria) return datosEnMemoria;
+        if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
 
-        if (!supabaseClient) {
-            throw new Error("Cliente Supabase no inicializado");
-        }
-
+        console.log("☁️ Intentando leer de Supabase...");
         const { data, error } = await supabaseClient
             .from('app_data')
             .select('data')
             .eq('id', 1)
             .single();
 
-        if (error) throw error;
+        if (error) {
+            console.error("Error de Supabase:", error);
+            throw error;
+        }
 
-        // Si la nube está vacía (primera vez)
+        // Si la nube está vacía o tiene un JSON vacío (como en tu captura)
         if (!data || !data.data || Object.keys(data.data).length === 0) {
             console.log('☁️ Nube vacía. Subiendo datos por defecto...');
             datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
@@ -111,66 +101,41 @@ async function cargarDatos() {
             return datosEnMemoria;
         }
 
+        console.log("☁️ Datos recibidos de la nube correctamente.");
         datosEnMemoria = asegurarEstructuraDatos(data.data);
-        try { localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datosEnMemoria)); } catch(e) {}
-        
         return datosEnMemoria;
     } catch (error) {
-        console.error('❌ Error cargando de Supabase. Usando caché local.', error);
-        
+        console.error('❌ Error cargando de Supabase. Usando datos por defecto.', error);
+        // Fallback a local si falla internet
         const local = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
-        if (local) {
-            datosEnMemoria = asegurarEstructuraDatos(JSON.parse(local));
-            return datosEnMemoria;
-        }
-        
-        datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
-        return datosEnMemoria;
+        if (local) return asegurarEstructuraDatos(JSON.parse(local));
+        return JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
     }
 }
 
 async function guardarDatos(datos, reintentos = 0) {
     try {
         datosEnMemoria = datos;
-
         if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
 
+        console.log("☁️ Guardando en Supabase...");
         const { error } = await supabaseClient
             .from('app_data')
             .update({ data: datos, updated_at: new Date() })
             .eq('id', 1);
 
         if (error) throw error;
-
-        try {
-            localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
-            localStorage.setItem(CONSTANTES.CLAVE_BACKUP, JSON.stringify(datos));
-        } catch (e) {}
         
+        localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
+        localStorage.setItem(CONSTANTES.CLAVE_BACKUP, JSON.stringify(datos));
         return true;
     } catch (error) {
         console.error('❌ Error al guardar en Supabase:', error);
-        
-        try {
-            localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
-        } catch (e) {}
-        
+        // Fallback local
+        try { localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos)); } catch (e) {}
         if (reintentos < CONSTANTES.MAX_REINTENTOS_GUARDADO) {
             return guardarDatos(datos, reintentos + 1);
         }
-        return false;
-    }
-}
-
-function restaurarBackup() {
-    try {
-        const backup = localStorage.getItem(CONSTANTES.CLAVE_BACKUP);
-        if (backup) {
-            localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, backup);
-            return true;
-        }
-        return false;
-    } catch (error) {
         return false;
     }
 }
@@ -179,9 +144,7 @@ function asegurarEstructuraDatos(datos) {
     const d = datos || {};
     if (!Array.isArray(d.productos)) d.productos = DATOS_POR_DEFECTO.productos;
     if (!Array.isArray(d.clientes)) d.clientes = DATOS_POR_DEFECTO.clientes;
-    if (!d.configuracion || typeof d.configuracion !== 'object') {
-        d.configuracion = DATOS_POR_DEFECTO.configuracion;
-    }
+    if (!d.configuracion || typeof d.configuracion !== 'object') d.configuracion = DATOS_POR_DEFECTO.configuracion;
     if (!d.produccion || typeof d.produccion !== 'object') d.produccion = {};
     if (!d.ordenesAmasado || typeof d.ordenesAmasado !== 'object') d.ordenesAmasado = {};
     if (!d.tiposBola || typeof d.tiposBola !== 'object') d.tiposBola = {};
@@ -193,28 +156,7 @@ function generarId(coleccion) {
     return Math.max(...coleccion.map(i => i.id || 0)) + 1;
 }
 
-function obtenerFechaActual() {
-    return new Date().toISOString().split('T')[0];
-}
-
-function formatearFecha(fecha) {
-    if (!fecha) return '';
-    const p = fecha.split('-');
-    return `${p[2]}/${p[1]}/${p[0]}`;
-}
-
-function formatearFechaLarga(fecha) {
-    if (!fecha) return '';
-    return new Date(fecha).toLocaleDateString('es-ES', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-    });
-}
-
-function obtenerFechaSiguiente(fecha) {
-    const d = new Date(fecha);
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
-}
+function obtenerFechaActual() { return new Date().toISOString().split('T')[0]; }
+function formatearFecha(fecha) { if (!fecha) return ''; const p = fecha.split('-'); return `${p[2]}/${p[1]}/${p[0]}`; }
+function formatearFechaLarga(fecha) { if (!fecha) return ''; return new Date(fecha).toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); }
+function obtenerFechaSiguiente(fecha) { const d = new Date(fecha); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0]; }

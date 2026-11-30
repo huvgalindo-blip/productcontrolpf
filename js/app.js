@@ -44,6 +44,7 @@ async function inicializarApp() {
                     <div class="vista-error">
                         <h3>❌ Error al inicializar</h3>
                         <p>Faltan módulos: <strong>${modulosFaltantes.join(', ')}</strong></p>
+                        <p style="font-size: 0.85rem; margin-top: 10px;">Revisa la consola para más detalles.</p>
                     </div>
                 </div>
             `;
@@ -64,21 +65,12 @@ async function inicializarApp() {
         }
     }
 
-    // --- 4. Verificar jsPDF ---
-    if (typeof window.jspdf === 'undefined' && typeof window.jsPDF === 'undefined') {
-        console.warn('⚠️ jsPDF no está cargado.');
-    } else {
-        console.log('✅ jsPDF cargado correctamente');
-    }
-
-    // --- 5. Configurar eventos y arrancar ---
+    // --- 4. Configurar eventos y arrancar ---
     configurarEventos();
     cambiarVista('produccion');
 
     console.log('');
     console.log('✅ Aplicación inicializada correctamente');
-    console.log('💡 Atajos: Ctrl+1..7, Esc');
-    console.log('');
 }
 
 document.addEventListener('DOMContentLoaded', inicializarApp);

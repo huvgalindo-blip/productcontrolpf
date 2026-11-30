@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v4 - Conexión Nube Definitiva)
+ * MÓDULO: DATOS (v5 - Supabase Blindado Definitivo)
  * ============================================================
  */
 
@@ -32,26 +32,26 @@ let datosEnMemoria = null;
 
 const DATOS_POR_DEFECTO = {
     productos: [
-        { id: 1, nombre: "Pequeña", precioCosto: 0.09, precioVenta: 0.75, activo: true },
-        { id: 2, nombre: "Peq 190", precioCosto: 0.09, precioVenta: 0.75, activo: true },
-        { id: 3, nombre: "Mediana", precioCosto: 0.14, precioVenta: 1.10, activo: true },
-        { id: 4, nombre: "Grande", precioCosto: 0.24, precioVenta: 1.80, activo: true },
-        { id: 5, nombre: "Plancha", precioCosto: 0.30, precioVenta: 2.30, activo: true },
-        { id: 6, nombre: "Piadina", precioCosto: 0.30, precioVenta: 2.30, activo: true },
-        { id: 7, nombre: "Espelta", precioCosto: 0.45, precioVenta: 1.45, activo: true },
-        { id: 8, nombre: "Single", precioCosto: 0.07, precioVenta: 0.65, activo: true },
-        { id: 9, nombre: "P.Americana", precioCosto: 0.14, precioVenta: 0.95, activo: true },
-        { id: 10, nombre: "Med. America", precioCosto: 0.24, precioVenta: 1.70, activo: true },
-        { id: 11, nombre: "G.Americana", precioCosto: 0.30, precioVenta: 2.20, activo: true },
-        { id: 12, nombre: "M.Refinata", precioCosto: 0.09, precioVenta: 1.35, activo: true },
-        { id: 13, nombre: "G.Refinata", precioCosto: 0.14, precioVenta: 1.00, activo: true },
-        { id: 14, nombre: "Med. 32", precioCosto: 0.14, precioVenta: 1.35, activo: true },
-        { id: 15, nombre: "Med.35", precioCosto: 0.20, precioVenta: 1.42, activo: true },
-        { id: 16, nombre: "Pequeña 25", precioCosto: 0.09, precioVenta: 0.75, activo: true },
-        { id: 17, nombre: "Allar 24x15", precioCosto: 0.14, precioVenta: 1.10, activo: true },
-        { id: 18, nombre: "Allar 30x18", precioCosto: 0.14, precioVenta: 1.10, activo: true },
-        { id: 19, nombre: "cuad. 28x28", precioCosto: 0.14, precioVenta: 1.10, activo: true },
-        { id: 20, nombre: "Grand 50", precioCosto: 0.30, precioVenta: 2.20, activo: true }
+        { id: 1, nombre: "Pequeña", precioCosto: 0.09, precioVenta: 0.75, activo: true, unidadesPorCaja: 10 },
+        { id: 2, nombre: "Peq 190", precioCosto: 0.09, precioVenta: 0.75, activo: true, unidadesPorCaja: 10 },
+        { id: 3, nombre: "Mediana", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
+        { id: 4, nombre: "Grande", precioCosto: 0.24, precioVenta: 1.80, activo: true, unidadesPorCaja: 6 },
+        { id: 5, nombre: "Plancha", precioCosto: 0.30, precioVenta: 2.30, activo: true, unidadesPorCaja: 3 },
+        { id: 6, nombre: "Piadina", precioCosto: 0.30, precioVenta: 2.30, activo: true, unidadesPorCaja: 10 },
+        { id: 7, nombre: "Espelta", precioCosto: 0.45, precioVenta: 1.45, activo: true, unidadesPorCaja: 10 },
+        { id: 8, nombre: "Single", precioCosto: 0.07, precioVenta: 0.65, activo: true, unidadesPorCaja: 15 },
+        { id: 9, nombre: "P.Americana", precioCosto: 0.14, precioVenta: 0.95, activo: true, unidadesPorCaja: 10 },
+        { id: 10, nombre: "Med. America", precioCosto: 0.24, precioVenta: 1.70, activo: true, unidadesPorCaja: 6 },
+        { id: 11, nombre: "G.Americana", precioCosto: 0.30, precioVenta: 2.20, activo: true, unidadesPorCaja: 3 },
+        { id: 12, nombre: "M.Refinata", precioCosto: 0.09, precioVenta: 1.35, activo: true, unidadesPorCaja: 10 },
+        { id: 13, nombre: "G.Refinata", precioCosto: 0.14, precioVenta: 1.00, activo: true, unidadesPorCaja: 10 },
+        { id: 14, nombre: "Med. 32", precioCosto: 0.14, precioVenta: 1.35, activo: true, unidadesPorCaja: 10 },
+        { id: 15, nombre: "Med.35", precioCosto: 0.20, precioVenta: 1.42, activo: true, unidadesPorCaja: 6 },
+        { id: 16, nombre: "Pequeña 25", precioCosto: 0.09, precioVenta: 0.75, activo: true, unidadesPorCaja: 10 },
+        { id: 17, nombre: "Allar 24x15", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
+        { id: 18, nombre: "Allar 30x18", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
+        { id: 19, nombre: "cuad. 28x28", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
+        { id: 20, nombre: "Grand 50", precioCosto: 0.30, precioVenta: 2.20, activo: true, unidadesPorCaja: 3 }
     ],
     clientes: [
         { id: 1, codigo: "5.0", nombre: "LA HOYA ROSARIO MONTERO BOIX", categoria: "Envío 24 horas", activo: true },
@@ -63,6 +63,8 @@ const DATOS_POR_DEFECTO = {
     configuracion: { costeManoObraHora: 7.24, diasCaducidad: 19 },
     produccion: {},
     ordenesAmasado: {},
+    historialEtiquetas: [],
+    recetasMasa: {},
     tiposBola: {
         "Pequeña": { peso: 160, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }], productosDestino: ["Pequeña", "M.Refinata", "Pequeña 25", "Allar 24x15"] },
         "Peq 190": { peso: 190, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }], productosDestino: ["Peq 190", "cuad. 28x28"] },
@@ -81,35 +83,22 @@ async function cargarDatos() {
         if (datosEnMemoria) return datosEnMemoria;
         if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
 
-        console.log("☁️ Intentando leer de Supabase...");
-        const { data, error } = await supabaseClient
-            .from('app_data')
-            .select('data')
-            .eq('id', 1)
-            .single();
+        const { data, error } = await supabaseClient.from('app_data').select('data').eq('id', 1).single();
+        if (error) throw error;
 
-        if (error) {
-            console.error("Error de Supabase:", error);
-            throw error;
-        }
-
-        // Si la nube está vacía o tiene un JSON vacío (como en tu captura)
         if (!data || !data.data || Object.keys(data.data).length === 0) {
-            console.log('☁️ Nube vacía. Subiendo datos por defecto...');
             datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
             await guardarDatos(datosEnMemoria);
             return datosEnMemoria;
         }
 
-        console.log("☁️ Datos recibidos de la nube correctamente.");
         datosEnMemoria = asegurarEstructuraDatos(data.data);
         return datosEnMemoria;
     } catch (error) {
-        console.error('❌ Error cargando de Supabase. Usando datos por defecto.', error);
-        // Fallback a local si falla internet
+        console.error('❌ Error cargando de Supabase. Usando caché local.', error);
         const local = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
         if (local) return asegurarEstructuraDatos(JSON.parse(local));
-        return JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
+        return asegurarEstructuraDatos(JSON.parse(JSON.stringify(DATOS_POR_DEFECTO)));
     }
 }
 
@@ -118,12 +107,7 @@ async function guardarDatos(datos, reintentos = 0) {
         datosEnMemoria = datos;
         if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
 
-        console.log("☁️ Guardando en Supabase...");
-        const { error } = await supabaseClient
-            .from('app_data')
-            .update({ data: datos, updated_at: new Date() })
-            .eq('id', 1);
-
+        const { error } = await supabaseClient.from('app_data').update({ data: datos, updated_at: new Date() }).eq('id', 1);
         if (error) throw error;
         
         localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
@@ -131,11 +115,8 @@ async function guardarDatos(datos, reintentos = 0) {
         return true;
     } catch (error) {
         console.error('❌ Error al guardar en Supabase:', error);
-        // Fallback local
         try { localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos)); } catch (e) {}
-        if (reintentos < CONSTANTES.MAX_REINTENTOS_GUARDADO) {
-            return guardarDatos(datos, reintentos + 1);
-        }
+        if (reintentos < CONSTANTES.MAX_REINTENTOS_GUARDADO) return guardarDatos(datos, reintentos + 1);
         return false;
     }
 }
@@ -148,6 +129,8 @@ function asegurarEstructuraDatos(datos) {
     if (!d.produccion || typeof d.produccion !== 'object') d.produccion = {};
     if (!d.ordenesAmasado || typeof d.ordenesAmasado !== 'object') d.ordenesAmasado = {};
     if (!d.tiposBola || typeof d.tiposBola !== 'object') d.tiposBola = {};
+    if (!Array.isArray(d.historialEtiquetas)) d.historialEtiquetas = [];
+    if (!d.recetasMasa || typeof d.recetasMasa !== 'object') d.recetasMasa = {};
     return d;
 }
 

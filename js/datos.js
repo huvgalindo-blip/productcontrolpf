@@ -1,145 +1,135 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v5 - Supabase Blindado Definitivo)
+ * MÓDULO: DATOS (v8 - Supabase con Publishable Key)
+ * ============================================================
+ * Este módulo gestiona la carga y guardado de datos.
+ * - Usa localStorage como caché local para funcionar offline.
+ * - Sincroniza con Supabase (tabla 'app_data', fila id=1).
+ * - Utiliza el método UPSERT para evitar errores de duplicado.
  * ============================================================
  */
 
-const CONSTANTES = {
-    DIAS_SEMANA: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
-    MESES: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
-    TIEMPO_NOTIFICACION: 3500,
-    DEBOUNCE_DELAY: 300,
-    MAX_REINTENTOS_GUARDADO: 3,
-    CLAVE_LOCALSTORAGE: 'qualityPizzaData',
-    CLAVE_BACKUP: 'qualityPizzaData_backup'
-};
-
+// --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O';
+// ⚠️ Asegúrate de que esta clave está completa. Empieza por 'sb_publishable_...'
+const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlr0ZcVl1OHvg_13U81...'; 
+const TABLA_DATOS = 'app_data';
+const ID_FIJO = 1;
 
 let supabaseClient = null;
-try {
-    if (typeof window.supabase !== 'undefined') {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-            auth: { persistSession: false }
-        });
-    }
-} catch (e) {
-    console.error("❌ Error inicializando Supabase:", e);
-}
 
-let datosEnMemoria = null;
-
-const DATOS_POR_DEFECTO = {
-    productos: [
-        { id: 1, nombre: "Pequeña", precioCosto: 0.09, precioVenta: 0.75, activo: true, unidadesPorCaja: 10 },
-        { id: 2, nombre: "Peq 190", precioCosto: 0.09, precioVenta: 0.75, activo: true, unidadesPorCaja: 10 },
-        { id: 3, nombre: "Mediana", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
-        { id: 4, nombre: "Grande", precioCosto: 0.24, precioVenta: 1.80, activo: true, unidadesPorCaja: 6 },
-        { id: 5, nombre: "Plancha", precioCosto: 0.30, precioVenta: 2.30, activo: true, unidadesPorCaja: 3 },
-        { id: 6, nombre: "Piadina", precioCosto: 0.30, precioVenta: 2.30, activo: true, unidadesPorCaja: 10 },
-        { id: 7, nombre: "Espelta", precioCosto: 0.45, precioVenta: 1.45, activo: true, unidadesPorCaja: 10 },
-        { id: 8, nombre: "Single", precioCosto: 0.07, precioVenta: 0.65, activo: true, unidadesPorCaja: 15 },
-        { id: 9, nombre: "P.Americana", precioCosto: 0.14, precioVenta: 0.95, activo: true, unidadesPorCaja: 10 },
-        { id: 10, nombre: "Med. America", precioCosto: 0.24, precioVenta: 1.70, activo: true, unidadesPorCaja: 6 },
-        { id: 11, nombre: "G.Americana", precioCosto: 0.30, precioVenta: 2.20, activo: true, unidadesPorCaja: 3 },
-        { id: 12, nombre: "M.Refinata", precioCosto: 0.09, precioVenta: 1.35, activo: true, unidadesPorCaja: 10 },
-        { id: 13, nombre: "G.Refinata", precioCosto: 0.14, precioVenta: 1.00, activo: true, unidadesPorCaja: 10 },
-        { id: 14, nombre: "Med. 32", precioCosto: 0.14, precioVenta: 1.35, activo: true, unidadesPorCaja: 10 },
-        { id: 15, nombre: "Med.35", precioCosto: 0.20, precioVenta: 1.42, activo: true, unidadesPorCaja: 6 },
-        { id: 16, nombre: "Pequeña 25", precioCosto: 0.09, precioVenta: 0.75, activo: true, unidadesPorCaja: 10 },
-        { id: 17, nombre: "Allar 24x15", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
-        { id: 18, nombre: "Allar 30x18", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
-        { id: 19, nombre: "cuad. 28x28", precioCosto: 0.14, precioVenta: 1.10, activo: true, unidadesPorCaja: 10 },
-        { id: 20, nombre: "Grand 50", precioCosto: 0.30, precioVenta: 2.20, activo: true, unidadesPorCaja: 3 }
-    ],
-    clientes: [
-        { id: 1, codigo: "5.0", nombre: "LA HOYA ROSARIO MONTERO BOIX", categoria: "Envío 24 horas", activo: true },
-        { id: 2, codigo: "6.0", nombre: "GOYOS CIUDAD QUESADA (COMARCA)", categoria: "Envío 24 horas", activo: true },
-        { id: 3, codigo: "8.0", nombre: "LITTOS ALTET", categoria: "Envío 24 horas", activo: true },
-        { id: 4, codigo: "10.0", nombre: "SERVIPIZZA GUARDAMAR", categoria: "Envío 24 horas", activo: true },
-        { id: 5, codigo: "11.0", nombre: "SERVIPIZZA ROJALES", categoria: "Envío 24 horas", activo: true }
-    ],
-    configuracion: { costeManoObraHora: 7.24, diasCaducidad: 19 },
-    produccion: {},
-    ordenesAmasado: {},
-    historialEtiquetas: [],
-    recetasMasa: {},
-    tiposBola: {
-        "Pequeña": { peso: 160, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }], productosDestino: ["Pequeña", "M.Refinata", "Pequeña 25", "Allar 24x15"] },
-        "Peq 190": { peso: 190, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8, 10, 11] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10, 11] }], productosDestino: ["Peq 190", "cuad. 28x28"] },
-        "Mediana": { peso: 260, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8, 10] }, { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }], productosDestino: ["Mediana", "Med.28", "P.Americana", "G.Refinata", "Med.32", "Allar 30x18"] },
-        "Grande": { peso: 460, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [6] }], productosDestino: ["Grande", "Med. America"] },
-        "Plancha": { peso: 600, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [3] }], productosDestino: ["Plancha", "G.America", "Grand 50"] },
-        "Single": { peso: 110, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [15] }], productosDestino: ["Single", "Piadina"] },
-        "Grande 360": { peso: 360, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [6] }], productosDestino: ["Med.35"] },
-        "Pinsa Pequeña": { peso: 160, configuraciones: [{ tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }, { tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8] }], productosDestino: ["Pinsa Pequeña"] },
-        "Pinsa Mediana": { peso: 260, configuraciones: [{ tipoCaja: "Mediana", maxCajas: 15, opcionesBolas: [8] }, { tipoCaja: "Pequeña", maxCajas: 25, opcionesBolas: [8] }], productosDestino: ["Pinsa Mediana"] }
-    }
-};
-
-async function cargarDatos() {
+// Inicializar el cliente de Supabase
+function inicializarSupabase() {
+    if (supabaseClient) return supabaseClient;
     try {
-        if (datosEnMemoria) return datosEnMemoria;
-        if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
-
-        const { data, error } = await supabaseClient.from('app_data').select('data').eq('id', 1).single();
-        if (error) throw error;
-
-        if (!data || !data.data || Object.keys(data.data).length === 0) {
-            datosEnMemoria = JSON.parse(JSON.stringify(DATOS_POR_DEFECTO));
-            await guardarDatos(datosEnMemoria);
-            return datosEnMemoria;
+        if (typeof supabase === 'undefined') {
+            console.warn('⚠️ La librería de Supabase no está cargada. La app funcionará solo en local.');
+            return null;
         }
-
-        datosEnMemoria = asegurarEstructuraDatos(data.data);
-        return datosEnMemoria;
+        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        return supabaseClient;
     } catch (error) {
-        console.error('❌ Error cargando de Supabase. Usando caché local.', error);
-        const local = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
-        if (local) return asegurarEstructuraDatos(JSON.parse(local));
-        return asegurarEstructuraDatos(JSON.parse(JSON.stringify(DATOS_POR_DEFECTO)));
+        console.error('❌ Error al inicializar Supabase:', error);
+        return null;
     }
 }
 
-async function guardarDatos(datos, reintentos = 0) {
-    try {
-        datosEnMemoria = datos;
-        if (!supabaseClient) throw new Error("Cliente Supabase no inicializado");
+// --- CARGA DE DATOS ---
+async function cargarDatos() {
+    // 1. Intentar cargar desde localStorage primero (arranque rápido)
+    let datosLocales = cargarDatosLocales();
 
-        const { error } = await supabaseClient.from('app_data').update({ data: datos, updated_at: new Date() }).eq('id', 1);
-        if (error) throw error;
-        
-        localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos));
-        localStorage.setItem(CONSTANTES.CLAVE_BACKUP, JSON.stringify(datos));
+    // 2. Intentar cargar desde Supabase
+    const client = inicializarSupabase();
+    if (client) {
+        try {
+            console.log('☁️ Intentando cargar desde Supabase...');
+            const { data, error } = await client
+                .from(TABLA_DATOS)
+                .select('data')
+                .eq('id', ID_FIJO)
+                .single();
+
+            if (error) {
+                // Si el error es porque no hay filas (PGRST116), no es un error crítico, solo significa que la tabla está vacía
+                if (error.code === 'PGRST116') {
+                    console.warn('⚠️ La tabla app_data está vacía. Se usará local.');
+                    return datosLocales || {};
+                }
+                throw error;
+            }
+
+            if (data && data.data) {
+                console.log('✅ Datos cargados desde Supabase.');
+                guardarDatosLocales(data.data);
+                return data.data;
+            } else {
+                console.warn('⚠️ No se encontraron datos en Supabase. Usando locales.');
+                return datosLocales || {};
+            }
+        } catch (error) {
+            console.error('❌ Error cargando de Supabase. Usando caché local.', error);
+            return datosLocales || {};
+        }
+    }
+    return datosLocales || {};
+}
+
+// --- GUARDADO DE DATOS ---
+async function guardarDatos(datos) {
+    // 1. Guardar SIEMPRE en local primero (para no perder datos si falla la red)
+    guardarDatosLocales(datos);
+
+    // 2. Intentar guardar en Supabase
+    const client = inicializarSupabase();
+    if (!client) return true;
+
+    try {
+        // Preparamos el objeto a guardar.
+        const payload = {
+            data: datos,
+            updated_at: new Date().toISOString()
+        };
+
+        // Usamos UPSERT (Insertar o Actualizar).
+        // Si la fila id=1 existe, la actualiza. Si no, la crea.
+        // Esto soluciona el problema de que la app intentaba hacer INSERT en lugar de UPDATE.
+        const { error } = await client
+            .from(TABLA_DATOS)
+            .upsert({
+                id: ID_FIJO,
+                ...payload
+            }, { onConflict: 'id' });
+
+        if (error) {
+            console.error('❌ Error guardando en Supabase:', error);
+            throw error;
+        } else {
+            console.log('✅ Datos guardados en Supabase correctamente.');
+        }
         return true;
+
     } catch (error) {
-        console.error('❌ Error al guardar en Supabase:', error);
-        try { localStorage.setItem(CONSTANTES.CLAVE_LOCALSTORAGE, JSON.stringify(datos)); } catch (e) {}
-        if (reintentos < CONSTANTES.MAX_REINTENTOS_GUARDADO) return guardarDatos(datos, reintentos + 1);
+        console.error('❌ Error crítico guardando en Supabase:', error);
         return false;
     }
 }
 
-function asegurarEstructuraDatos(datos) {
-    const d = datos || {};
-    if (!Array.isArray(d.productos)) d.productos = DATOS_POR_DEFECTO.productos;
-    if (!Array.isArray(d.clientes)) d.clientes = DATOS_POR_DEFECTO.clientes;
-    if (!d.configuracion || typeof d.configuracion !== 'object') d.configuracion = DATOS_POR_DEFECTO.configuracion;
-    if (!d.produccion || typeof d.produccion !== 'object') d.produccion = {};
-    if (!d.ordenesAmasado || typeof d.ordenesAmasado !== 'object') d.ordenesAmasado = {};
-    if (!d.tiposBola || typeof d.tiposBola !== 'object') d.tiposBola = {};
-    if (!Array.isArray(d.historialEtiquetas)) d.historialEtiquetas = [];
-    if (!d.recetasMasa || typeof d.recetasMasa !== 'object') d.recetasMasa = {};
-    return d;
+// --- FUNCIONES AUXILIARES PARA LOCALSTORAGE ---
+function cargarDatosLocales() {
+    try {
+        const datosStr = localStorage.getItem('qualityPizzafresh_datos');
+        return datosStr ? JSON.parse(datosStr) : null;
+    } catch (e) {
+        console.error('Error leyendo localStorage:', e);
+        return null;
+    }
 }
 
-function generarId(coleccion) {
-    if (!Array.isArray(coleccion) || coleccion.length === 0) return 1;
-    return Math.max(...coleccion.map(i => i.id || 0)) + 1;
+function guardarDatosLocales(datos) {
+    try {
+        localStorage.setItem('qualityPizzafresh_datos', JSON.stringify(datos));
+    } catch (e) {
+        console.error('Error guardando en localStorage:', e);
+    }
 }
-
-function obtenerFechaActual() { return new Date().toISOString().split('T')[0]; }
-function formatearFecha(fecha) { if (!fecha) return ''; const p = fecha.split('-'); return `${p[2]}/${p[1]}/${p[0]}`; }
-function formatearFechaLarga(fecha) { if (!fecha) return ''; return new Date(fecha).toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); }
-function obtenerFechaSiguiente(fecha) { const d = new Date(fecha); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0]; }

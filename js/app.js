@@ -84,3 +84,21 @@ function obtenerFechaActual() {
     const day = String(hoy.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
 }
+
+// --- FUNCIÓN AUXILIAR PARA FORMATEAR FECHAS LARGAS ---
+// (Añadida para solucionar el error "formatearFechaLarga is not defined")
+function formatearFechaLarga(fechaStr) {
+    if (!fechaStr) return '—';
+    try {
+        // Aseguramos que la fecha se interprete correctamente (evitando problemas de zona horaria)
+        const fecha = new Date(fechaStr + 'T00:00:00');
+        return fecha.toLocaleDateString('es-ES', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
+    } catch (e) {
+        return fechaStr;
+    }
+}

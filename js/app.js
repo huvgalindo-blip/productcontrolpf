@@ -74,3 +74,13 @@ async function inicializarApp() {
 }
 
 document.addEventListener('DOMContentLoaded', inicializarApp);
+
+// --- FUNCIÓN AUXILIAR PARA FECHAS ---
+// (Añadida para solucionar el error "obtenerFechaActual is not defined")
+function obtenerFechaActual() {
+    const hoy = new Date();
+    const year = hoy.getFullYear();
+    const month = String(hoy.getMonth() + 1).padStart(2, '0');
+    const day = String(hoy.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}

@@ -121,3 +121,43 @@ function sumaValores(objeto) {
     }
     return 0;
 }
+
+// 14. Mostrar notificaciones flotantes (necesaria para amasado, clientes, etc.)
+function mostrarNotificacion(mensaje, tipo = 'info') {
+    // Si ya existe una notificación, la eliminamos para que no se acumulen
+    const anterior = document.getElementById('notificacion-flotante');
+    if (anterior) anterior.remove();
+
+    // Colores según el tipo
+    let colorFondo = '#333'; // info
+    if (tipo === 'success') colorFondo = '#4CAF50';
+    if (tipo === 'error') colorFondo = '#F44336';
+    if (tipo === 'warning') colorFondo = '#FF9800';
+
+    // Crear el elemento
+    const div = document.createElement('div');
+    div.id = 'notificacion-flotante';
+    div.textContent = mensaje;
+    
+    // Estilos para que aparezca arriba a la derecha
+    div.style.position = 'fixed';
+    div.style.top = '20px';
+    div.style.right = '20px';
+    div.style.backgroundColor = colorFondo;
+    div.style.color = 'white';
+    div.style.padding = '12px 24px';
+    div.style.borderRadius = '8px';
+    div.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+    div.style.zIndex = '99999';
+    div.style.fontWeight = 'bold';
+    div.style.fontFamily = 'sans-serif';
+    div.style.transition = 'opacity 0.5s ease';
+
+    document.body.appendChild(div);
+
+    // Desaparecer después de 3 segundos
+    setTimeout(() => {
+        div.style.opacity = '0';
+        setTimeout(() => div.remove(), 500);
+    }, 3000);
+}

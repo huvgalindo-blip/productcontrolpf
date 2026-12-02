@@ -1,17 +1,53 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v8 - Supabase con Publishable Key)
+ * MÓDULO: DATOS (v9 - Estructura Blindada)
  * ============================================================
  */
 
 // --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
-// ⚠️ Asegúrate de que esta clave está completa. 
+// ⚠️ PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
 const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
 let supabaseClient = null;
+
+// Estructura de datos por defecto
+function obtenerEstructuraVacia() {
+    return {
+        clientes: [],
+        productos: [],
+        produccion: {},
+        ordenesAmasado: {},
+        tiposBola: {},
+        recetasMasa: {},
+        recetaActivaMasa: null,
+        pestanasMasa: []
+    };
+}
+
+// Asegura que los datos tengan todas las propiedades necesarias
+function asegurarEstructuraCompleta(datos) {
+    const estructura = obtenerEstructuraVacia();
+    if (!datos) return estructura;
+    
+    // Fusionar los datos existentes con la estructura por defecto
+    // (los datos existentes sobreescriben la estructura vacía)
+    const datosFinales = { ...estructura, ...datos };
+    
+    // Asegurar que los arrays sean arrays
+    if (!Array.isArray(datosFinales.clientes)) datosFinales.clientes = [];
+    if (!Array.isArray(datosFinales.productos)) datosFinales.productos = [];
+    
+    // Asegurar que los objetos sean objetos
+    if (typeof datosFinales.produccion !== 'object' || datosFinales.produccion === null) datosFinales.produccion = {};
+    if (typeof datosFinales.ordenesAmasado !== 'object' || datosFinales.ordenesAmasado === null) datosFinales.ordenesAmasado = {};
+    if (typeof datosFinales.tiposBola !== 'object' || datosFinales.tiposBola === null) datosFinales.tiposBola = {};
+    if (typeof datosFinales.recetasMasa !== 'object' || datosFinales.recetasMasa === null) datosFinales.recetasMasa = {};
+    
+    return datosFinales;
+}
 
 // Inicializar el cliente de Supabase
 function inicializarSupabase() {
@@ -32,6 +68,7 @@ function inicializarSupabase() {
 // --- CARGA DE DATOS ---
 async function cargarDatos() {
     let datosLocales = cargarDatosLocales();
+    datosLocales = asegurarEstructuraCompleta(datosLocales);
 
     const client = inicializarSupabase();
     if (client) {
@@ -46,25 +83,27 @@ async function cargarDatos() {
             if (error) {
                 if (error.code === 'PGRST116') {
                     console.warn('⚠️ La tabla app_data está vacía. Se usará local.');
-                    return datosLocales || {};
+                    return datosLocales;
                 }
                 throw error;
             }
 
             if (data && data.data) {
                 console.log('✅ Datos cargados desde Supabase.');
-                guardarDatosLocales(data.data);
-                return data.data;
+                // Asegurar que los datos de la nube tienen la estructura completa
+                const datosNube = asegurarEstructuraCompleta(data.data);
+                guardarDatosLocales(datosNube);
+                return datosNube;
             } else {
                 console.warn('⚠️ No se encontraron datos en Supabase. Usando locales.');
-                return datosLocales || {};
+                return datosLocales;
             }
         } catch (error) {
             console.error('❌ Error cargando de Supabase. Usando caché local.', error);
-            return datosLocales || {};
+            return datosLocales;
         }
     }
-    return datosLocales || {};
+    return datosLocales;
 }
 
 // --- GUARDADO DE DATOS ---
@@ -76,8 +115,11 @@ async function guardarDatos(datos) {
     if (!client) return true;
 
     try {
+        // Asegurar que los datos tienen la estructura completa antes de guardar
+        const datosSeguros = asegurarEstructuraCompleta(datos);
+        
         const payload = {
-            data: datos,
+            data: datosSeguros,
             updated_at: new Date().toISOString()
         };
 

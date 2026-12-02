@@ -1,15 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: CONFIGURACIÓN
- * ============================================================
- * Responsabilidades:
- *   - Vista de configuración (ajustes + estadísticas)
- *   - Guardar ajustes (coste MOD, días caducidad)
- *   - Exportar / Importar backup completo (JSON)
- *   - Restaurar backup automático
- *   - Resetear datos a valores por defecto
- * 
- * Dependencias: datos.js, utilidades.js
+ * MÓDULO: CONFIGURACIÓN (v2 - Blindado contra datos vacíos)
  * ============================================================
  */
 
@@ -23,7 +14,18 @@ function renderizarConfiguracion() {
 
     setTimeout(() => {
         try {
-            const datos = cargarDatos();
+            // --- BLINDAJE DE DATOS ---
+            let datos = cargarDatos();
+            // Aseguramos que los datos tengan todas las propiedades necesarias
+            if (!datos.configuracion) datos.configuracion = {};
+            if (datos.configuracion.costeManoObraHora === undefined) datos.configuracion.costeManoObraHora = 15;
+            if (datos.configuracion.diasCaducidad === undefined) datos.configuracion.diasCaducidad = 5;
+            if (!Array.isArray(datos.clientes)) datos.clientes = [];
+            if (!Array.isArray(datos.productos)) datos.productos = [];
+            if (!datos.produccion) datos.produccion = {};
+            if (!datos.ordenesAmasado) datos.ordenesAmasado = {};
+            if (!datos.tiposBola) datos.tiposBola = {};
+            // -------------------------
 
             // Estadísticas generales
             const stats = calcularEstadisticasGenerales(datos);
@@ -130,10 +132,14 @@ function renderizarConfiguracion() {
 // 2. ESTADÍSTICAS GENERALES
 // ============================================================
 
-/**
- * Calcula estadísticas generales de la app.
- */
 function calcularEstadisticasGenerales(datos) {
+    // Las comprobaciones ya se hacen en renderizarConfiguracion, pero por si acaso
+    if (!datos) datos = {};
+    if (!Array.isArray(datos.clientes)) datos.clientes = [];
+    if (!Array.isArray(datos.productos)) datos.productos = [];
+    if (!datos.produccion) datos.produccion = {};
+    if (!datos.ordenesAmasado) datos.ordenesAmasado = {};
+
     const clientesTotales = datos.clientes.length;
     const clientesActivos = datos.clientes.filter(c => c.activo).length;
     const productosTotales = datos.productos.length;
@@ -170,11 +176,10 @@ function calcularEstadisticasGenerales(datos) {
 // 3. GUARDAR CONFIGURACIÓN
 // ============================================================
 
-/**
- * Guarda los ajustes de configuración (coste MOD, días caducidad).
- */
 function guardarConfiguracion() {
     const datos = cargarDatos();
+    if (!datos.configuracion) datos.configuracion = {};
+    
     const costeHora = aDecimal(document.getElementById('config-coste-hora').value);
     const diasCaducidad = aEntero(document.getElementById('config-dias-caducidad').value);
 
@@ -204,9 +209,6 @@ function guardarConfiguracion() {
 // 4. EXPORTAR / IMPORTAR BACKUP
 // ============================================================
 
-/**
- * Exporta todos los datos como archivo JSON descargable.
- */
 function exportarBackupJSON() {
     try {
         const datos = cargarDatos();
@@ -230,9 +232,6 @@ function exportarBackupJSON() {
     }
 }
 
-/**
- * Abre un selector de archivo para importar un backup JSON.
- */
 function importarBackupJSON() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -258,11 +257,7 @@ function importarBackupJSON() {
     input.click();
 }
 
-/**
- * Valida y aplica los datos importados desde un backup.
- */
 function procesarImportacionBackup(datos) {
-    // Validación mínima
     if (!datos || typeof datos !== 'object') {
         mostrarNotificacion('❌ El archivo no contiene datos válidos', 'error');
         return;
@@ -284,7 +279,6 @@ function procesarImportacionBackup(datos) {
 
     if (!confirm(msg)) return;
 
-    // Asegurar estructura y guardar
     const datosSeguros = asegurarEstructuraDatos(datos);
     guardarDatos(datosSeguros);
     mostrarNotificacion('✅ Backup importado correctamente', 'success');
@@ -295,9 +289,6 @@ function procesarImportacionBackup(datos) {
 // 5. RESTAURAR BACKUP AUTOMÁTICO
 // ============================================================
 
-/**
- * Restaura el backup automático (guardado en cada cambio).
- */
 function restaurarBackupUI() {
     if (!confirm('⚠️ ¿Restaurar el último backup automático?\n\nSe sobrescribirán los datos actuales.')) {
         return;
@@ -306,7 +297,6 @@ function restaurarBackupUI() {
     const ok = restaurarBackup();
     if (ok) {
         mostrarNotificacion('✅ Backup restaurado correctamente', 'success');
-        // Recargar la vista por si acaso
         renderizarConfiguracion();
     } else {
         mostrarNotificacion('❌ No se pudo restaurar el backup', 'error');
@@ -317,10 +307,6 @@ function restaurarBackupUI() {
 // 6. RESETEAR DATOS
 // ============================================================
 
-/**
- * Resetea todos los datos a los valores por defecto.
- * Pide doble confirmación por ser una acción destructiva.
- */
 function resetearDatos() {
     if (!confirm('⚠️ ¿Resetear TODOS los datos?\n\nSe perderán todos los pedidos, órdenes de amasado y configuración.')) {
         return;
@@ -329,7 +315,6 @@ function resetearDatos() {
         return;
     }
 
-    // Guardar copia de seguridad antes de resetear (por si acaso)
     try {
         const actual = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
         if (actual) {
@@ -337,7 +322,6 @@ function resetearDatos() {
         }
     } catch (e) { /* silencioso */ }
 
-    // Guardar datos por defecto
     const datosDefecto = clonarProfundo(DATOS_POR_DEFECTO);
     guardarDatos(datosDefecto);
 

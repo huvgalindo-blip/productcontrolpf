@@ -161,3 +161,20 @@ function mostrarNotificacion(mensaje, tipo = 'info') {
         setTimeout(() => div.remove(), 500);
     }, 3000);
 }
+
+// 15. Función de seguridad para asegurar que los datos tienen la estructura correcta
+function asegurarEstructuraDatos(datos) {
+    if (!datos) datos = {};
+    
+    // Asegurar arrays
+    if (!Array.isArray(datos.clientes)) datos.clientes = [];
+    if (!Array.isArray(datos.productos)) datos.productos = [];
+    
+    // Asegurar objetos
+    if (typeof datos.produccion !== 'object' || datos.produccion === null) datos.produccion = {};
+    if (typeof datos.ordenesAmasado !== 'object' || datos.ordenesAmasado === null) datos.ordenesAmasado = {};
+    if (typeof datos.tiposBola !== 'object' || datos.tiposBola === null) datos.tiposBola = {};
+    if (typeof datos.recetasMasa !== 'object' || datos.recetasMasa === null) datos.recetasMasa = {};
+    
+    return datos;
+}

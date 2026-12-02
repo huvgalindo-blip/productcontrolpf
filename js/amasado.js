@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: AMASADO (v7 - Supabase Blindado)
+ * MÓDULO: AMASADO (v8 - Persistencia de Tipos de Bola Blindada)
  * ============================================================
  */
 
@@ -139,49 +139,68 @@ function cerrarFormularioTipoBola() {
 }
 
 function guardarTipoBola(nombreOriginal) {
-    const nombre = (document.getElementById('tb-nombre')?.value || '').trim();
-    const peso = parseFloat(document.getElementById('tb-peso')?.value) || 0;
-    const tipoCaja = document.getElementById('tb-tipoCaja')?.value || 'Mediana';
-    const maxCajas = parseInt(document.getElementById('tb-maxCajas')?.value) || 0;
-    const opcionesStr = document.getElementById('tb-opcionesBolas')?.value || '';
+    try {
+        const nombre = (document.getElementById('tb-nombre')?.value || '').trim();
+        const peso = parseFloat(document.getElementById('tb-peso')?.value) || 0;
+        const tipoCaja = document.getElementById('tb-tipoCaja')?.value || 'Mediana';
+        const maxCajas = parseInt(document.getElementById('tb-maxCajas')?.value) || 0;
+        const opcionesStr = document.getElementById('tb-opcionesBolas')?.value || '';
 
-    if (!nombre) { mostrarNotificacion('❌ El nombre es obligatorio', 'error'); return; }
-    if (peso <= 0) { mostrarNotificacion('❌ El peso debe ser mayor que 0', 'error'); return; }
-    if (maxCajas < 1) { mostrarNotificacion('❌ El número de cajas debe ser mayor que 0', 'error'); return; }
+        if (!nombre) { mostrarNotificacion('❌ El nombre es obligatorio', 'error'); return; }
+        if (peso <= 0) { mostrarNotificacion('❌ El peso debe ser mayor que 0', 'error'); return; }
+        if (maxCajas < 1) { mostrarNotificacion('❌ El número de cajas debe ser mayor que 0', 'error'); return; }
 
-    const opciones = opcionesStr.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
-    if (opciones.length === 0) { mostrarNotificacion('❌ Debe haber al menos una opción de bolas', 'error'); return; }
+        const opciones = opcionesStr.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
+        if (opciones.length === 0) { mostrarNotificacion('❌ Debe haber al menos una opción de bolas', 'error'); return; }
 
-    const datos = cargarDatos();
-    if (!datos.tiposBola) datos.tiposBola = {};
-
-    const esEdicion = !!nombreOriginal;
-    const nombreCambiado = esEdicion && nombre !== nombreOriginal;
-
-    if (!esEdicion || nombreCambiado) {
-        if (datos.tiposBola[nombre]) { mostrarNotificacion(`❌ Ya existe un tipo llamado "${nombre}"`, 'error'); return; }
-    }
-
-    const configuracion = [{ tipoCaja, maxCajas, opcionesBolas: opciones }];
-
-    if (esEdicion) {
-        const anterior = datos.tiposBola[nombreOriginal] || {};
-        datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: anterior.productosDestino || [] };
-        if (nombreCambiado) {
-            delete datos.tiposBola[nombreOriginal];
-            (datos.productos || []).forEach(p => { if (p.tipoBola === nombreOriginal) p.tipoBola = nombre; });
+        // Cargamos los datos actuales
+        const datos = cargarDatos();
+        
+        // NOS ASEGURAMOS DE QUE EL OBJETO EXISTE
+        if (!datos.tiposBola || typeof datos.tiposBola !== 'object') {
+            datos.tiposBola = {};
         }
-    } else {
-        datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
+
+        const esEdicion = !!nombreOriginal;
+        const nombreCambiado = esEdicion && nombre !== nombreOriginal;
+
+        if (!esEdicion || nombreCambiado) {
+            if (datos.tiposBola[nombre]) { mostrarNotificacion(`❌ Ya existe un tipo llamado "${nombre}"`, 'error'); return; }
+        }
+
+        const configuracion = [{ tipoCaja, maxCajas, opcionesBolas: opciones }];
+
+        // Si es edición y cambia el nombre, borramos el anterior
+        if (esEdicion) {
+            const anterior = datos.tiposBola[nombreOriginal] || {};
+            datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: anterior.productosDestino || [] };
+            if (nombreCambiado) {
+                delete datos.tiposBola[nombreOriginal];
+                (datos.productos || []).forEach(p => { if (p.tipoBola === nombreOriginal) p.tipoBola = nombre; });
+            }
+        } else {
+            // CREACIÓN NUEVA
+            datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
+        }
+
+        // Forzamos el guardado (aquí es donde se manda a Supabase)
+        guardarDatos(datos);
+        
+        // Refrescamos la interfaz
+        cerrarFormularioTipoBola();
+        if (document.getElementById('modal-gestor-tipos-bola')) {
+            cerrarGestorTiposBola();
+            abrirGestorTiposBola();
+        } else if (document.getElementById('fecha-amasado')) {
+            renderizarOrdenAmasado();
+        }
+        
+        mostrarNotificacion(`✅ Tipo "${nombre}" ${esEdicion ? 'actualizado' : 'creado'}`, 'success');
+        
+    } catch (error) {
+        console.error('Error al guardar tipo de bola:', error);
+        mostrarNotificacion('❌ Error inesperado al guardar', 'error');
     }
-
-    guardarDatos(datos);
-    cerrarFormularioTipoBola();
-
-    if (document.getElementById('modal-gestor-tipos-bola')) { cerrarGestorTiposBola(); abrirGestorTiposBola(); }
-    else if (document.getElementById('fecha-amasado')) renderizarOrdenAmasado();
-
-    mostrarNotificacion(`✅ Tipo "${nombre}" ${esEdicion ? 'actualizado' : 'creado'}`, 'success');
 }
 
 function intentarBorrarTipoBola(nombre) {
@@ -239,7 +258,6 @@ function construirMapaProductoATipoBola() {
     return mapa;
 }
 
-// PROTECCIÓN AÑADIDA AQUÍ
 function migrarProductosConTipoBola(datos) {
     if (!datos || !Array.isArray(datos.productos)) return { migrados: 0, sinMapeo: [] };
     const mapa = construirMapaProductoATipoBola();

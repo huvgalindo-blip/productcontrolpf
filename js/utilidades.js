@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: UTILIDADES (v2 - Centralización de funciones)
+ * MÓDULO: UTILIDADES (v3 - Centralización de funciones)
  * ============================================================
  */
 
@@ -108,4 +108,16 @@ function debounce(func, wait) {
         clearTimeout(timeout);
         timeout = setTimeout(later, wait);
     };
+}
+
+// 13. Sumar valores de un array u objeto (necesaria para Producción)
+function sumaValores(objeto) {
+    if (!objeto) return 0;
+    if (Array.isArray(objeto)) {
+        return objeto.reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
+    }
+    if (typeof objeto === 'object') {
+        return Object.values(objeto).reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
+    }
+    return 0;
 }

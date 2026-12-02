@@ -1,121 +1,71 @@
 /**
  * ============================================================
- * MÓDULO: UTILIDADES
- * ============================================================
- * Responsabilidades:
- *   - Debounce para inputs que se repiten
- *   - Notificaciones visuales al usuario
- *   - Utilidades varias (clonado, validaciones básicas)
- * 
- * Dependencias: datos.js (CONSTANTES)
+ * MÓDULO: UTILIDADES (v2 - Centralización de funciones)
  * ============================================================
  */
 
-// ============================================================
-// 1. DEBOUNCE
-// ============================================================
+// 1. Constantes (necesarias para Dashboard y otras vistas)
+const CONSTANTES = {
+    DIAS_SEMANA: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+    MESES: ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+};
 
-/**
- * Retrasa la ejecución de una función hasta que pase un tiempo
- * sin volver a ser llamada. Útil para inputs y búsquedas.
- * 
- * @param {Function} fn - Función a ejecutar
- * @param {number} delay - Milisegundos de espera
- * @returns {Function} Función debounced
- */
-function debounce(fn, delay = CONSTANTES.DEBOUNCE_DELAY) {
-    let timer;
-    return function(...args) {
-        clearTimeout(timer);
-        timer = setTimeout(() => fn.apply(this, args), delay);
-    };
+// 2. Fecha de hoy en formato YYYY-MM-DD
+function obtenerFechaActual() {
+    const hoy = new Date();
+    const year = hoy.getFullYear();
+    const month = String(hoy.getMonth() + 1).padStart(2, '0');
+    const day = String(hoy.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
 }
 
-// ============================================================
-// 2. NOTIFICACIONES
-// ============================================================
+// 3. Fecha del día siguiente (necesaria para Amasado)
+function obtenerFechaSiguiente(fechaStr) {
+    if (!fechaStr) return obtenerFechaActual();
+    const fecha = new Date(fechaStr + 'T00:00:00');
+    fecha.setDate(fecha.getDate() + 1);
+    const year = fecha.getFullYear();
+    const month = String(fecha.getMonth() + 1).padStart(2, '0');
+    const day = String(fecha.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
 
-/**
- * Muestra una notificación flotante en la esquina superior derecha.
- * Se oculta automáticamente después de CONSTANTES.TIEMPO_NOTIFICACION ms.
- * 
- * @param {string} mensaje - Texto a mostrar
- * @param {string} tipo - 'success' | 'error' | 'warning' | 'info'
- */
-function mostrarNotificacion(mensaje, tipo = 'info') {
-    const notification = document.getElementById('notification');
-    if (!notification) {
-        console.warn('No existe el elemento #notification');
-        return;
+// 4. Formatear fecha larga (ej: "Lunes, 1 de Diciembre de 2026")
+function formatearFechaLarga(fechaStr) {
+    if (!fechaStr) return '—';
+    try {
+        const fecha = new Date(fechaStr + 'T00:00:00');
+        return fecha.toLocaleDateString('es-ES', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
+    } catch (e) {
+        return fechaStr;
     }
-    
-    notification.textContent = mensaje;
-    notification.className = `notification ${tipo}`;
-    notification.classList.remove('hidden');
-
-    clearTimeout(window.notificationTimeout);
-    window.notificationTimeout = setTimeout(() => {
-        notification.classList.add('hidden');
-    }, CONSTANTES.TIEMPO_NOTIFICACION);
 }
 
-// ============================================================
-// 3. UTILIDADES VARIAS
-// ============================================================
-
-/**
- * Devuelve una copia profunda de un objeto.
- * Evita mutaciones accidentales en datos compartidos.
- * 
- * @param {*} obj - Objeto a clonar
- * @returns {*} Copia profunda
- */
-function clonarProfundo(obj) {
-    return JSON.parse(JSON.stringify(obj));
+// 5. Formatear fecha corta (ej: "01/12/2026")
+function formatearFecha(fechaStr) {
+    if (!fechaStr) return '—';
+    try {
+        const fecha = new Date(fechaStr + 'T00:00:00');
+        return fecha.toLocaleDateString('es-ES');
+    } catch (e) {
+        return fechaStr;
+    }
 }
 
-/**
- * Convierte un valor a número entero, o devuelve 0 si no es válido.
- * 
- * @param {*} valor 
- * @returns {number}
- */
-function aEntero(valor) {
-    const n = parseInt(valor);
-    return isNaN(n) ? 0 : n;
+// 6. Redondear a 2 decimales
+function redondear2(num) {
+    return Math.round(num * 100) / 100;
 }
 
-/**
- * Convierte un valor a número decimal, o devuelve 0 si no es válido.
- * 
- * @param {*} valor 
- * @returns {number}
- */
-function aDecimal(valor) {
-    const n = parseFloat(valor);
-    return isNaN(n) ? 0 : n;
-}
-
-/**
- * Redondea un número a 2 decimales (para precios/costes).
- * 
- * @param {number} n 
- * @returns {number}
- */
-function redondear2(n) {
-    return Math.round((parseFloat(n) || 0) * 100) / 100;
-}
-
-/**
- * Escapa caracteres HTML para evitar inyecciones o roturas en el render.
- * Usar siempre que se interpole texto de usuario en HTML.
- * 
- * @param {string} texto 
- * @returns {string}
- */
-function escaparHTML(texto) {
-    if (texto === null || texto === undefined) return '';
-    return String(texto)
+// 7. Escapar HTML (para evitar problemas con caracteres especiales)
+function escaparHTML(str) {
+    if (!str) return '';
+    return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -123,14 +73,39 @@ function escaparHTML(texto) {
         .replace(/'/g, '&#39;');
 }
 
-/**
- * Suma todos los valores numéricos de un objeto.
- * Ej: {a: 2, b: 3} → 5
- * 
- * @param {object} obj 
- * @returns {number}
- */
-function sumaValores(obj) {
-    if (!obj || typeof obj !== 'object') return 0;
-    return Object.values(obj).reduce((total, v) => total + (parseFloat(v) || 0), 0);
+// 8. Convertir a entero (con valor por defecto 0)
+function aEntero(valor) {
+    const num = parseInt(valor);
+    return isNaN(num) ? 0 : num;
+}
+
+// 9. Convertir a decimal (con valor por defecto 0)
+function aDecimal(valor) {
+    const num = parseFloat(valor);
+    return isNaN(num) ? 0 : num;
+}
+
+// 10. Generar ID único para arrays (clientes, productos, etc.)
+function generarId(array) {
+    if (!Array.isArray(array) || array.length === 0) return 1;
+    const maxId = Math.max(...array.map(item => item.id || 0));
+    return maxId + 1;
+}
+
+// 11. Clonar objeto profundo (necesario para duplicar líneas de amasado)
+function clonarProfundo(obj) {
+    return JSON.parse(JSON.stringify(obj));
+}
+
+// 12. Debounce (para evitar múltiples llamadas seguidas)
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
 }

@@ -2,17 +2,12 @@
  * ============================================================
  * MÓDULO: DATOS (v8 - Supabase con Publishable Key)
  * ============================================================
- * Este módulo gestiona la carga y guardado de datos.
- * - Usa localStorage como caché local para funcionar offline.
- * - Sincroniza con Supabase (tabla 'app_data', fila id=1).
- * - Utiliza el método UPSERT para evitar errores de duplicado.
- * ============================================================
  */
 
 // --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
-// ⚠️ Asegúrate de que esta clave está completa. Empieza por 'sb_publishable_...'
-const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
+// ⚠️ Asegúrate de que esta clave está completa. 
+const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlr0ZcVl1OHvg_13U81...'; 
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
@@ -36,10 +31,8 @@ function inicializarSupabase() {
 
 // --- CARGA DE DATOS ---
 async function cargarDatos() {
-    // 1. Intentar cargar desde localStorage primero (arranque rápido)
     let datosLocales = cargarDatosLocales();
 
-    // 2. Intentar cargar desde Supabase
     const client = inicializarSupabase();
     if (client) {
         try {
@@ -51,7 +44,6 @@ async function cargarDatos() {
                 .single();
 
             if (error) {
-                // Si el error es porque no hay filas (PGRST116), no es un error crítico, solo significa que la tabla está vacía
                 if (error.code === 'PGRST116') {
                     console.warn('⚠️ La tabla app_data está vacía. Se usará local.');
                     return datosLocales || {};
@@ -77,23 +69,18 @@ async function cargarDatos() {
 
 // --- GUARDADO DE DATOS ---
 async function guardarDatos(datos) {
-    // 1. Guardar SIEMPRE en local primero (para no perder datos si falla la red)
+    // Guardar siempre en local primero
     guardarDatosLocales(datos);
 
-    // 2. Intentar guardar en Supabase
     const client = inicializarSupabase();
     if (!client) return true;
 
     try {
-        // Preparamos el objeto a guardar.
         const payload = {
             data: datos,
             updated_at: new Date().toISOString()
         };
 
-        // Usamos UPSERT (Insertar o Actualizar).
-        // Si la fila id=1 existe, la actualiza. Si no, la crea.
-        // Esto soluciona el problema de que la app intentaba hacer INSERT en lugar de UPDATE.
         const { error } = await client
             .from(TABLA_DATOS)
             .upsert({

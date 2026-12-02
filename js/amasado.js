@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: AMASADO (v8 - Persistencia de Tipos de Bola Blindada)
+ * MÓDULO: AMASADO (v9 - Persistencia de Tipos de Bola Asíncrona)
  * ============================================================
  */
 
@@ -183,20 +183,26 @@ function guardarTipoBola(nombreOriginal) {
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
         }
 
-        // Forzamos el guardado (aquí es donde se manda a Supabase)
-        guardarDatos(datos);
-        
-        // Refrescamos la interfaz
-        cerrarFormularioTipoBola();
-        if (document.getElementById('modal-gestor-tipos-bola')) {
-            cerrarGestorTiposBola();
-            abrirGestorTiposBola();
-        } else if (document.getElementById('fecha-amasado')) {
-            renderizarOrdenAmasado();
-        }
-        
-        mostrarNotificacion(`✅ Tipo "${nombre}" ${esEdicion ? 'actualizado' : 'creado'}`, 'success');
-        
+        // --- EL CAMBIO CLAVE ESTÁ AQUÍ ---
+        // Forzamos el guardado en Supabase y ESPERAMOS a que termine
+        guardarDatos(datos).then(() => {
+            // Una vez guardado, forzamos una recarga de los datos desde la nube
+            setTimeout(async () => {
+                await cargarDatos(); // Recarga los datos frescos de Supabase
+                
+                // Refrescamos la interfaz
+                cerrarFormularioTipoBola();
+                if (document.getElementById('modal-gestor-tipos-bola')) {
+                    cerrarGestorTiposBola();
+                    abrirGestorTiposBola(); // Vuelve a abrir el gestor con los datos ya actualizados
+                } else if (document.getElementById('fecha-amasado')) {
+                    renderizarOrdenAmasado();
+                }
+                
+                mostrarNotificacion(`✅ Tipo "${nombre}" ${esEdicion ? 'actualizado' : 'creado'}`, 'success');
+            }, 300); // Pequeña espera para asegurar que Supabase ha procesado el guardado
+        });
+
     } catch (error) {
         console.error('Error al guardar tipo de bola:', error);
         mostrarNotificacion('❌ Error inesperado al guardar', 'error');

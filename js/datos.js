@@ -1,13 +1,13 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v13 - Completo, con Candado y Guardado)
+ * MÓDULO: DATOS (v13 - Completo con Candado y Guardado)
  * ============================================================
  */
 
 // --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 
-// 🔴 IMPORTANTE: PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
+// 🔴 IMPORTANTE: Asegúrate de que esta clave está completa
 const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
 
 const TABLA_DATOS = 'app_data';
@@ -16,6 +16,8 @@ const ID_FIJO = 1;
 let supabaseClient = null;
 let guardandoEnProgreso = false;
 let timeoutGuardado = null;
+let ultimaCarga = 0;
+let cargandoActualmente = false;
 
 // Estructura de datos por defecto
 function obtenerEstructuraVacia() {
@@ -65,17 +67,15 @@ function inicializarSupabase() {
             return null;
         }
         
-        // Validación básica de la clave (para evitar errores de copia/pegado)
         if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY === 'TU_CLAVE_PUBLISHABLE_AQUI' || SUPABASE_ANON_KEY.length < 30) {
             console.error('❌ ERROR: La clave de Supabase no está configurada o está incompleta. Revisa la línea 9 de datos.js.');
             return null;
         }
 
-        // Configuración forzada para claves 'publishable'
         supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             global: {
                 headers: {
-                    'apikey': SUPABASE_ANON_KEY // Forzar que vaya SOLO en 'apikey'
+                    'apikey': SUPABASE_ANON_KEY
                 }
             },
             auth: {
@@ -93,12 +93,10 @@ function inicializarSupabase() {
 }
 
 // --- CARGA DE DATOS (Con Candado Anti-Bucles) ---
-let ultimaCarga = 0;
-let cargandoActualmente = false;
-
 async function cargarDatos() {
-    // CANDADO: Si ya se cargó hace menos de 2 segundos, no volver a cargar
     const ahora = Date.now();
+    
+    // 🛑 CANDADO ANTI-BUCLE: Si se intenta cargar dos veces seguidas, lo bloqueamos
     if (cargandoActualmente || (ahora - ultimaCarga < 2000)) {
         console.warn('⏳ Carga omitida (anti-bucle). Usando datos en memoria.');
         return asegurarEstructuraCompleta(cargarDatosLocales());
@@ -129,7 +127,7 @@ async function cargarDatos() {
                 console.log('✅ Datos cargados desde Supabase (con prioridad).');
                 const datosNube = asegurarEstructuraCompleta(data.data);
                 guardarDatosLocales(datosNube);
-                ultimaCarga = Date.now(); // Actualizar el candado
+                ultimaCarga = Date.now(); 
                 cargandoActualmente = false;
                 return datosNube;
             }
@@ -141,7 +139,7 @@ async function cargarDatos() {
     }
     
     console.warn('⚠️ Usando caché local (Supabase no disponible o vacío).');
-    ultimaCarga = Date.now(); // Actualizar el candado
+    ultimaCarga = Date.now(); 
     return asegurarEstructuraCompleta(cargarDatosLocales());
 }
 
@@ -198,9 +196,9 @@ async function guardarDatos(datos) {
                 console.error('❌ Error crítico guardando en Supabase:', error);
                 resolve(false);
             } finally {
-                guardandoEnProgreso = false; // Liberamos el bloqueo
+                guardandoEnProgreso = false; 
             }
-        }, 1000); // 1 segundo de espera para agrupar cambios
+        }, 1000); 
     });
 }
 

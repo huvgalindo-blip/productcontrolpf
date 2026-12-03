@@ -143,23 +143,32 @@ async function cargarDatos() {
     return asegurarEstructuraCompleta(cargarDatosLocales());
 }
 
-// --- GUARDADO DE DATOS (Con Debounce y Bloqueo Anti-Bucles) ---
+// --- GUARDADO DE DATOS (Con Escudo Anti-Borrado) ---
 async function guardarDatos(datos) {
-    // 1. Guardar siempre en local primero (instantáneo)
+    // 1. Guardar siempre en local primero
     guardarDatosLocales(datos);
 
-    // 2. Si ya hay un guardado en curso, evitamos la colisión
+    // 2. ESCUDO: Evitar que se guarde un estado vacío si había datos
+    const datosLocales = cargarDatosLocales();
+    if (datos.clientes?.length === 0 && datos.productos?.length === 0) {
+        if (datosLocales && (datosLocales.clientes?.length > 0 || datosLocales.productos?.length > 0)) {
+            console.error('🚨 BLOQUEO: Se intentó guardar un estado VACÍO encima de datos existentes. Abortando para no perder datos.');
+            return false;
+        }
+    }
+
+    // 3. Si ya hay un guardado en curso, evitamos la colisión
     if (guardandoEnProgreso) {
         console.warn('⚠️ Guardado en progreso. Omitiendo guardado duplicado.');
         return false;
     }
 
-    // 3. Cancelar cualquier guardado pendiente anterior para evitar bucles
+    // 4. Cancelar cualquier guardado pendiente
     if (timeoutGuardado) {
         clearTimeout(timeoutGuardado);
     }
 
-    // 4. Programar el guardado en Supabase con un retraso (debounce)
+    // 5. Programar el guardado en Supabase
     return new Promise((resolve) => {
         timeoutGuardado = setTimeout(async () => {
             const client = inicializarSupabase();

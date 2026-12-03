@@ -19,7 +19,7 @@ function abrirGestorTiposBola() {
     } else {
         nombresTipos.forEach(nombre => {
             const t = tipos[nombre];
-            const config = (t.configuraciones && t.configuraciones[0]) || {};
+            const config = (t && t.configuraciones && Array.isArray(t.configuraciones) && t.configuraciones[0]) ? t.configuraciones[0] : { tipoCaja: '—', maxCajas: 0, opcionesBolas: [] };
             const productosQueLoUsan = (datos.productos || []).filter(p => p.tipoBola === nombre);
             const numProductos = productosQueLoUsan.length;
             const enUso = numProductos > 0;

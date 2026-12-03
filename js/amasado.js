@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: AMASADO (v9 - Persistencia de Tipos de Bola Asíncrona)
+ * MÓDULO: AMASADO (v10 - Sin Bucles y Persistencia Correcta)
  * ============================================================
  */
 
@@ -153,10 +153,8 @@ function guardarTipoBola(nombreOriginal) {
         const opciones = opcionesStr.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
         if (opciones.length === 0) { mostrarNotificacion('❌ Debe haber al menos una opción de bolas', 'error'); return; }
 
-        // Cargamos los datos actuales
         const datos = cargarDatos();
         
-        // NOS ASEGURAMOS DE QUE EL OBJETO EXISTE
         if (!datos.tiposBola || typeof datos.tiposBola !== 'object') {
             datos.tiposBola = {};
         }
@@ -170,7 +168,6 @@ function guardarTipoBola(nombreOriginal) {
 
         const configuracion = [{ tipoCaja, maxCajas, opcionesBolas: opciones }];
 
-        // Si es edición y cambia el nombre, borramos el anterior
         if (esEdicion) {
             const anterior = datos.tiposBola[nombreOriginal] || {};
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: anterior.productosDestino || [] };
@@ -179,28 +176,21 @@ function guardarTipoBola(nombreOriginal) {
                 (datos.productos || []).forEach(p => { if (p.tipoBola === nombreOriginal) p.tipoBola = nombre; });
             }
         } else {
-            // CREACIÓN NUEVA
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
         }
 
-        // --- EL CAMBIO CLAVE ESTÁ AQUÍ ---
-        // Forzamos el guardado en Supabase y ESPERAMOS a que termine
         guardarDatos(datos).then(() => {
-            // Una vez guardado, forzamos una recarga de los datos desde la nube
             setTimeout(async () => {
-                await cargarDatos(); // Recarga los datos frescos de Supabase
-                
-                // Refrescamos la interfaz
+                await cargarDatos(); 
                 cerrarFormularioTipoBola();
                 if (document.getElementById('modal-gestor-tipos-bola')) {
                     cerrarGestorTiposBola();
-                    abrirGestorTiposBola(); // Vuelve a abrir el gestor con los datos ya actualizados
+                    abrirGestorTiposBola(); 
                 } else if (document.getElementById('fecha-amasado')) {
                     renderizarOrdenAmasado();
                 }
-                
                 mostrarNotificacion(`✅ Tipo "${nombre}" ${esEdicion ? 'actualizado' : 'creado'}`, 'success');
-            }, 300); // Pequeña espera para asegurar que Supabase ha procesado el guardado
+            }, 300); 
         });
 
     } catch (error) {
@@ -552,8 +542,10 @@ function renderizarOrdenAmasado(fechaParam) {
                     ${orden.aplicadoAProduccion ? `<div style="margin-top: 15px; padding: 15px; background: #E8F5E9; border-radius: 8px; border-left: 4px solid var(--success);"><p style="font-size: 0.9rem; color: #2E7D32;">✅ Aplicada el ${new Date(orden.aplicadoEn).toLocaleString()}</p></div>` : ''}
                 </div>
             `;
+            
+            // 🔥 AQUÍ ESTABA EL BUCLE INFINITO. LO HEMOS ELIMINADO.
             container.innerHTML = html;
-            guardarDatos(datos);
+            
         } catch (error) {
             console.error('❌ Error al renderizar orden de amasado:', error);
             container.innerHTML = `<div class="vista active"><div class="vista-error"><h3>❌ Error</h3><p>${escaparHTML(error.message)}</p><button class="btn btn-primary" onclick="renderizarOrdenAmasado()">🔄 Reintentar</button></div></div>`;

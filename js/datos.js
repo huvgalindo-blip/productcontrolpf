@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v13 - Completo con Candado y Guardado)
+ * MÓDULO: DATOS (v14 - Definitivo con Escudo y Candados)
  * ============================================================
  */
 
@@ -143,12 +143,9 @@ async function cargarDatos() {
     return asegurarEstructuraCompleta(cargarDatosLocales());
 }
 
-// --- GUARDADO DE DATOS (Con Escudo Anti-Borrado) ---
+// --- GUARDADO DE DATOS (Con Escudo Anti-Borrado Corregido) ---
 async function guardarDatos(datos) {
-    // 1. Guardar siempre en local primero
-    guardarDatosLocales(datos);
-
-    // 2. ESCUDO: Evitar que se guarde un estado vacío si había datos
+    // 1. ESCUDO PRIMERO: Evitar que se guarde un estado vacío si había datos
     const datosLocales = cargarDatosLocales();
     if (datos.clientes?.length === 0 && datos.productos?.length === 0) {
         if (datosLocales && (datosLocales.clientes?.length > 0 || datosLocales.productos?.length > 0)) {
@@ -156,6 +153,9 @@ async function guardarDatos(datos) {
             return false;
         }
     }
+
+    // 2. Guardar en local (solo si el escudo ha dejado pasar)
+    guardarDatosLocales(datos);
 
     // 3. Si ya hay un guardado en curso, evitamos la colisión
     if (guardandoEnProgreso) {

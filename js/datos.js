@@ -92,9 +92,21 @@ function inicializarSupabase() {
     }
 }
 
-// --- CARGA DE DATOS ---
+// --- CARGA DE DATOS (Con Candado Anti-Bucles) ---
+let ultimaCarga = 0;
+let cargandoActualmente = false;
+
 async function cargarDatos() {
+    // CANDADO: Si ya se cargó hace menos de 2 segundos, no volver a cargar
+    const ahora = Date.now();
+    if (cargandoActualmente || (ahora - ultimaCarga < 2000)) {
+        console.warn('⏳ Carga omitida (anti-bucle). Usando datos en memoria.');
+        return asegurarEstructuraCompleta(cargarDatosLocales());
+    }
+
+    cargandoActualmente = true;
     console.log('☁️ Intentando cargar desde Supabase (prioridad)...');
+    
     const client = inicializarSupabase();
     
     if (client) {
@@ -116,77 +128,20 @@ async function cargarDatos() {
             if (data && data.data) {
                 console.log('✅ Datos cargados desde Supabase (con prioridad).');
                 const datosNube = asegurarEstructuraCompleta(data.data);
-                // Guardamos en local para persistencia offline
                 guardarDatosLocales(datosNube);
+                ultimaCarga = Date.now(); // Actualizar el candado
                 return datosNube;
             }
         } catch (error) {
             console.error('❌ Error cargando de Supabase. Usando local.', error);
+        } finally {
+            cargandoActualmente = false;
         }
     }
     
-    // Fallback a local si Supabase falla
     console.warn('⚠️ Usando caché local (Supabase no disponible o vacío).');
+    ultimaCarga = Date.now(); // Actualizar el candado
     return asegurarEstructuraCompleta(cargarDatosLocales());
-}
-
-// --- GUARDADO DE DATOS (Con Debounce y Bloqueo Anti-Bucles) ---
-async function guardarDatos(datos) {
-    // 1. Guardar siempre en local primero (instantáneo)
-    guardarDatosLocales(datos);
-
-    // 2. Si ya hay un guardado en curso, evitamos la colisión
-    if (guardandoEnProgreso) {
-        console.warn('⚠️ Guardado en progreso. Omitiendo guardado duplicado.');
-        return false;
-    }
-
-    // 3. Cancelar cualquier guardado pendiente anterior para evitar bucles
-    if (timeoutGuardado) {
-        clearTimeout(timeoutGuardado);
-    }
-
-    // 4. Programar el guardado en Supabase con un retraso (debounce)
-    return new Promise((resolve) => {
-        timeoutGuardado = setTimeout(async () => {
-            const client = inicializarSupabase();
-            if (!client) {
-                resolve(true);
-                return;
-            }
-
-            guardandoEnProgreso = true;
-
-            try {
-                const datosSeguros = asegurarEstructuraCompleta(datos);
-                const payload = {
-                    data: datosSeguros,
-                    updated_at: new Date().toISOString()
-                };
-
-                const { error } = await client
-                    .from(TABLA_DATOS)
-                    .upsert({
-                        id: ID_FIJO,
-                        ...payload
-                    }, { onConflict: 'id' });
-
-                if (error) {
-                    console.error('❌ Error guardando en Supabase:', error);
-                    throw error;
-                } else {
-                    console.log('✅ Datos guardados en Supabase correctamente.');
-                }
-                resolve(true);
-
-            } catch (error) {
-                console.error('❌ Error crítico guardando en Supabase:', error);
-                resolve(false);
-            } finally {
-                guardandoEnProgreso = false; // Liberamos el bloqueo
-            }
-        }, 1000); // 1 segundo de espera para agrupar cambios
-    });
 }
 
 // --- FUNCIONES AUXILIARES PARA LOCALSTORAGE ---

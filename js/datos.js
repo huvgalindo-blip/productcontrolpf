@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v11 - Sincronización con Supabase y Fallback Local)
+ * MÓDULO: DATOS (v12 - Sincronización Blindada Anti-Bucles)
  * ============================================================
  */
 
@@ -8,13 +8,14 @@
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 
 // 🔴 IMPORTANTE: PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
-// Asegúrate de que NO tenga espacios al principio ni al final y que esté COMPLETA.
 const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
 
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
 let supabaseClient = null;
+let guardandoEnProgreso = false;
+let timeoutGuardado = null;
 
 // Estructura de datos por defecto
 function obtenerEstructuraVacia() {
@@ -70,16 +71,14 @@ function inicializarSupabase() {
             return null;
         }
 
-        // 🔥 CONFIGURACIÓN CLAVE PARA CLAVES 'publishable'
+        // Configuración forzada para claves 'publishable'
         supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             global: {
                 headers: {
-                    // Forzamos que la clave vaya SOLO en 'apikey' y no en 'Authorization'
-                    'apikey': SUPABASE_ANON_KEY
+                    'apikey': SUPABASE_ANON_KEY // Forzar que vaya SOLO en 'apikey'
                 }
             },
             auth: {
-                // Evitamos que el SDK intente usar la clave como un token de sesión JWT
                 persistSession: false,
                 autoRefreshToken: false,
                 detectSessionInUrl: false
@@ -95,15 +94,11 @@ function inicializarSupabase() {
 
 // --- CARGA DE DATOS ---
 async function cargarDatos() {
-    // 1. Cargar desde localStorage (para arranque rápido y offline)
-    let datosLocales = cargarDatosLocales();
-    datosLocales = asegurarEstructuraCompleta(datosLocales);
-
-    // 2. Intentar cargar desde Supabase (prioridad)
+    console.log('☁️ Intentando cargar desde Supabase (prioridad)...');
     const client = inicializarSupabase();
+    
     if (client) {
         try {
-            console.log('☁️ Intentando cargar desde Supabase...');
             const { data, error } = await client
                 .from(TABLA_DATOS)
                 .select('data')
@@ -112,69 +107,86 @@ async function cargarDatos() {
 
             if (error) {
                 if (error.code === 'PGRST116') {
-                    console.warn('⚠️ La tabla app_data está vacía. Se usará local.');
-                    return datosLocales;
+                    console.warn('⚠️ Tabla vacía. Usando local.');
+                    return asegurarEstructuraCompleta(cargarDatosLocales());
                 }
                 throw error;
             }
 
             if (data && data.data) {
-                console.log('✅ Datos cargados desde Supabase.');
+                console.log('✅ Datos cargados desde Supabase (con prioridad).');
                 const datosNube = asegurarEstructuraCompleta(data.data);
+                // Guardamos en local para persistencia offline
                 guardarDatosLocales(datosNube);
                 return datosNube;
-            } else {
-                console.warn('⚠️ No se encontraron datos en Supabase. Usando locales.');
-                return datosLocales;
             }
         } catch (error) {
-            console.error('❌ Error cargando de Supabase. Usando caché local.', error);
-            // Aquí imprimimos el detalle del error para que puedas verlo en consola
-            if (error.message) console.error('   -> Mensaje:', error.message);
-            if (error.details) console.error('   -> Detalles:', error.details);
-            if (error.hint) console.error('   -> Pista:', error.hint);
-            return datosLocales;
+            console.error('❌ Error cargando de Supabase. Usando local.', error);
         }
     }
-    return datosLocales;
+    
+    // Fallback a local si Supabase falla
+    console.warn('⚠️ Usando caché local (Supabase no disponible o vacío).');
+    return asegurarEstructuraCompleta(cargarDatosLocales());
 }
 
-// --- GUARDADO DE DATOS ---
+// --- GUARDADO DE DATOS (Con Debounce y Bloqueo Anti-Bucles) ---
 async function guardarDatos(datos) {
-    // 1. Guardar siempre en local primero
+    // 1. Guardar siempre en local primero (instantáneo)
     guardarDatosLocales(datos);
 
-    // 2. Intentar guardar en Supabase
-    const client = inicializarSupabase();
-    if (!client) return true;
-
-    try {
-        const datosSeguros = asegurarEstructuraCompleta(datos);
-        
-        const payload = {
-            data: datosSeguros,
-            updated_at: new Date().toISOString()
-        };
-
-        const { error } = await client
-            .from(TABLA_DATOS)
-            .upsert({
-                id: ID_FIJO,
-                ...payload
-            }, { onConflict: 'id' });
-
-        if (error) {
-            console.error('❌ Error guardando en Supabase:', error);
-            throw error;
-        } else {
-            console.log('✅ Datos guardados en Supabase correctamente.');
-        }
-        return true;
-
-    } catch (error) {
-        console.error('❌ Error crítico guardando en Supabase:', error);
+    // 2. Si ya hay un guardado en curso, evitamos la colisión
+    if (guardandoEnProgreso) {
+        console.warn('⚠️ Guardado en progreso. Omitiendo guardado duplicado.');
         return false;
     }
+
+    // 3. Cancelar cualquier guardado pendiente anterior para evitar bucles
+    if (timeoutGuardado) {
+        clearTimeout(timeoutGuardado);
+    }
+
+    // 4. Programar el guardado en Supabase con un retraso (debounce)
+    return new Promise((resolve) => {
+        timeoutGuardado = setTimeout(async () => {
+            const client = inicializarSupabase();
+            if (!client) {
+                resolve(true);
+                return;
+            }
+
+            guardandoEnProgreso = true;
+
+            try {
+                const datosSeguros = asegurarEstructuraCompleta(datos);
+                const payload = {
+                    data: datosSeguros,
+                    updated_at: new Date().toISOString()
+                };
+
+                const { error } = await client
+                    .from(TABLA_DATOS)
+                    .upsert({
+                        id: ID_FIJO,
+                        ...payload
+                    }, { onConflict: 'id' });
+
+                if (error) {
+                    console.error('❌ Error guardando en Supabase:', error);
+                    throw error;
+                } else {
+                    console.log('✅ Datos guardados en Supabase correctamente.');
+                }
+                resolve(true);
+
+            } catch (error) {
+                console.error('❌ Error crítico guardando en Supabase:', error);
+                resolve(false);
+            } finally {
+                guardandoEnProgreso = false; // Liberamos el bloqueo
+            }
+        }, 1000); // 1 segundo de espera para agrupar cambios
+    });
 }
 
 // --- FUNCIONES AUXILIARES PARA LOCALSTORAGE ---

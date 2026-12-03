@@ -1,13 +1,16 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v10 - Sincronización y Memoria Local Blindada)
+ * MÓDULO: DATOS (v11 - Sincronización con Supabase y Fallback Local)
  * ============================================================
  */
 
 // --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
-// ⚠️ PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
+
+// 🔴 IMPORTANTE: PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
+// Asegúrate de que NO tenga espacios al principio ni al final y que esté COMPLETA.
 const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
+
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
@@ -60,7 +63,29 @@ function inicializarSupabase() {
             console.warn('⚠️ La librería de Supabase no está cargada. La app funcionará solo en local.');
             return null;
         }
-        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        
+        // Validación básica de la clave (para evitar errores de copia/pegado)
+        if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY === 'TU_CLAVE_PUBLISHABLE_AQUI' || SUPABASE_ANON_KEY.length < 30) {
+            console.error('❌ ERROR: La clave de Supabase no está configurada o está incompleta. Revisa la línea 9 de datos.js.');
+            return null;
+        }
+
+        // 🔥 CONFIGURACIÓN CLAVE PARA CLAVES 'publishable'
+        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            global: {
+                headers: {
+                    // Forzamos que la clave vaya SOLO en 'apikey' y no en 'Authorization'
+                    'apikey': SUPABASE_ANON_KEY
+                }
+            },
+            auth: {
+                // Evitamos que el SDK intente usar la clave como un token de sesión JWT
+                persistSession: false,
+                autoRefreshToken: false,
+                detectSessionInUrl: false
+            }
+        });
+        
         return supabaseClient;
     } catch (error) {
         console.error('❌ Error al inicializar Supabase:', error);
@@ -95,12 +120,8 @@ async function cargarDatos() {
 
             if (data && data.data) {
                 console.log('✅ Datos cargados desde Supabase.');
-                // Asegurar estructura completa
                 const datosNube = asegurarEstructuraCompleta(data.data);
-                
-                // --- CLAVE: GUARDAR EN LOCAL PARA QUE LA APP LOS RECUERDE ---
                 guardarDatosLocales(datosNube);
-                
                 return datosNube;
             } else {
                 console.warn('⚠️ No se encontraron datos en Supabase. Usando locales.');
@@ -108,6 +129,10 @@ async function cargarDatos() {
             }
         } catch (error) {
             console.error('❌ Error cargando de Supabase. Usando caché local.', error);
+            // Aquí imprimimos el detalle del error para que puedas verlo en consola
+            if (error.message) console.error('   -> Mensaje:', error.message);
+            if (error.details) console.error('   -> Detalles:', error.details);
+            if (error.hint) console.error('   -> Pista:', error.hint);
             return datosLocales;
         }
     }
@@ -116,7 +141,7 @@ async function cargarDatos() {
 
 // --- GUARDADO DE DATOS ---
 async function guardarDatos(datos) {
-    // 1. Guardar siempre en local primero (para que la app lo recuerde)
+    // 1. Guardar siempre en local primero
     guardarDatosLocales(datos);
 
     // 2. Intentar guardar en Supabase
@@ -124,7 +149,6 @@ async function guardarDatos(datos) {
     if (!client) return true;
 
     try {
-        // Asegurar estructura completa antes de guardar
         const datosSeguros = asegurarEstructuraCompleta(datos);
         
         const payload = {

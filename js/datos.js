@@ -1,13 +1,13 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v9 - Estructura Blindada)
+ * MÓDULO: DATOS (v10 - Sincronización y Memoria Local Blindada)
  * ============================================================
  */
 
 // --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 // ⚠️ PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
-const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
+const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlr0ZcVl1OHvg_13U81...'; 
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
@@ -23,7 +23,11 @@ function obtenerEstructuraVacia() {
         tiposBola: {},
         recetasMasa: {},
         recetaActivaMasa: null,
-        pestanasMasa: []
+        pestanasMasa: [],
+        configuracion: {
+            costeManoObraHora: 15,
+            diasCaducidad: 5
+        }
     };
 }
 
@@ -32,19 +36,18 @@ function asegurarEstructuraCompleta(datos) {
     const estructura = obtenerEstructuraVacia();
     if (!datos) return estructura;
     
-    // Fusionar los datos existentes con la estructura por defecto
-    // (los datos existentes sobreescriben la estructura vacía)
     const datosFinales = { ...estructura, ...datos };
     
-    // Asegurar que los arrays sean arrays
+    // Asegurar arrays
     if (!Array.isArray(datosFinales.clientes)) datosFinales.clientes = [];
     if (!Array.isArray(datosFinales.productos)) datosFinales.productos = [];
     
-    // Asegurar que los objetos sean objetos
+    // Asegurar objetos
     if (typeof datosFinales.produccion !== 'object' || datosFinales.produccion === null) datosFinales.produccion = {};
     if (typeof datosFinales.ordenesAmasado !== 'object' || datosFinales.ordenesAmasado === null) datosFinales.ordenesAmasado = {};
     if (typeof datosFinales.tiposBola !== 'object' || datosFinales.tiposBola === null) datosFinales.tiposBola = {};
     if (typeof datosFinales.recetasMasa !== 'object' || datosFinales.recetasMasa === null) datosFinales.recetasMasa = {};
+    if (typeof datosFinales.configuracion !== 'object' || datosFinales.configuracion === null) datosFinales.configuracion = { costeManoObraHora: 15, diasCaducidad: 5 };
     
     return datosFinales;
 }
@@ -67,9 +70,11 @@ function inicializarSupabase() {
 
 // --- CARGA DE DATOS ---
 async function cargarDatos() {
+    // 1. Cargar desde localStorage (para arranque rápido y offline)
     let datosLocales = cargarDatosLocales();
     datosLocales = asegurarEstructuraCompleta(datosLocales);
 
+    // 2. Intentar cargar desde Supabase (prioridad)
     const client = inicializarSupabase();
     if (client) {
         try {
@@ -90,9 +95,12 @@ async function cargarDatos() {
 
             if (data && data.data) {
                 console.log('✅ Datos cargados desde Supabase.');
-                // Asegurar que los datos de la nube tienen la estructura completa
+                // Asegurar estructura completa
                 const datosNube = asegurarEstructuraCompleta(data.data);
+                
+                // --- CLAVE: GUARDAR EN LOCAL PARA QUE LA APP LOS RECUERDE ---
                 guardarDatosLocales(datosNube);
+                
                 return datosNube;
             } else {
                 console.warn('⚠️ No se encontraron datos en Supabase. Usando locales.');
@@ -108,14 +116,15 @@ async function cargarDatos() {
 
 // --- GUARDADO DE DATOS ---
 async function guardarDatos(datos) {
-    // Guardar siempre en local primero
+    // 1. Guardar siempre en local primero (para que la app lo recuerde)
     guardarDatosLocales(datos);
 
+    // 2. Intentar guardar en Supabase
     const client = inicializarSupabase();
     if (!client) return true;
 
     try {
-        // Asegurar que los datos tienen la estructura completa antes de guardar
+        // Asegurar estructura completa antes de guardar
         const datosSeguros = asegurarEstructuraCompleta(datos);
         
         const payload = {

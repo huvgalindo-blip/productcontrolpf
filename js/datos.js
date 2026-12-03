@@ -7,7 +7,7 @@
 // --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 // ⚠️ PEGA AQUÍ TU CLAVE COMPLETA (empieza por sb_publishable_)
-const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlr0ZcVl1OHvg_13U81...'; 
+const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 

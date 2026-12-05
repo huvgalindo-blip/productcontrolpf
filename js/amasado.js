@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: AMASADO (v11 - Persistencia con Espera a Supabase)
+ * MÓDULO: AMASADO (v12 - Guardado Directo sin Recarga)
  * ============================================================
  */
 
@@ -176,22 +176,18 @@ function guardarTipoBola(nombreOriginal) {
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
         }
 
-        // Guardamos y ESPERAMOS la confirmación real de Supabase
+        // Guardar en Supabase (sin recargar después para evitar conflictos)
         guardarDatos(datos).then((exito) => {
             if (exito) {
-                // --- EL TRUCO: Esperar 800ms antes de recargar la lista ---
-                setTimeout(async () => {
-                    await cargarDatos();
-                    
-                    cerrarFormularioTipoBola();
-                    if (document.getElementById('modal-gestor-tipos-bola')) {
-                        cerrarGestorTiposBola();
-                        abrirGestorTiposBola();
-                    } else if (document.getElementById('fecha-amasado')) {
-                        renderizarOrdenAmasado();
-                    }
-                    mostrarNotificacion(`✅ Tipo "${nombre}" guardado en la nube`, 'success');
-                }, 800); 
+                // Cerrar el formulario y refrescar la vista con los datos en memoria
+                cerrarFormularioTipoBola();
+                if (document.getElementById('modal-gestor-tipos-bola')) {
+                    cerrarGestorTiposBola();
+                    abrirGestorTiposBola();
+                } else if (document.getElementById('fecha-amasado')) {
+                    renderizarOrdenAmasado();
+                }
+                mostrarNotificacion(`✅ Tipo "${nombre}" guardado`, 'success');
             } else {
                 mostrarNotificacion(`❌ Error al guardar en la nube. Revisa tu conexión.`, 'error');
             }

@@ -1,10 +1,10 @@
 /**
  * ============================================================
- * MÓDULO: APP (PUNTO DE ENTRADA) - v1.2 (Cloud Sync)
+ * MÓDULO: APP (PUNTO DE ENTRADA) - v1.3 (Cloud Sync + Realtime)
  * ============================================================
  */
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 async function inicializarApp() {
     console.log('');
@@ -68,6 +68,11 @@ async function inicializarApp() {
     // --- 4. Configurar eventos y arrancar ---
     configurarEventos();
     cambiarVista('produccion');
+
+    // --- 5. ACTIVAR SINCRONIZACIÓN EN TIEMPO REAL ---
+    if (typeof suscribirseCambios === 'function') {
+        suscribirseCambios();
+    }
 
     console.log('');
     console.log('✅ Aplicación inicializada correctamente');

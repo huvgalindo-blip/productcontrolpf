@@ -1,22 +1,23 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v12 - Sincronización en Segundo Plano)
+ * MÓDULO: DATOS (v14 - Sincronización Total en la Nube)
  * ============================================================
  * Estrategia:
- * 1. Al cargar, se lee de Supabase y se guarda en localStorage.
- * 2. Al guardar, se actualiza localStorage primero (instantáneo) y luego
- *    se envía a Supabase en segundo plano (sin bloquear la app).
- * 3. La app siempre lee de localStorage (que es rápido y fiable).
+ * - Supabase es la fuente de verdad.
+ * - localStorage es solo una caché para arranque rápido.
+ * - Guardado: Espera confirmación de Supabase antes de dar éxito.
+ * - Carga: Pide a Supabase, si falla usa caché.
+ * - Realtime: Escucha cambios de otros dispositivos.
  * ============================================================
  */
 
-// --- CONFIGURACIÓN DE SUPABASE ---
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
 const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
 let supabaseClient = null;
+let realtimeSubscription = null;
 
 // Estructura de datos por defecto
 function obtenerEstructuraVacia() {
@@ -29,10 +30,7 @@ function obtenerEstructuraVacia() {
         recetasMasa: {},
         recetaActivaMasa: null,
         pestanasMasa: [],
-        configuracion: {
-            costeManoObraHora: 15,
-            diasCaducidad: 5
-        }
+        configuracion: { costeManoObraHora: 15, diasCaducidad: 5 }
     };
 }
 
@@ -40,9 +38,7 @@ function obtenerEstructuraVacia() {
 function asegurarEstructuraCompleta(datos) {
     const estructura = obtenerEstructuraVacia();
     if (!datos) return estructura;
-    
     const datosFinales = { ...estructura, ...datos };
-    
     if (!Array.isArray(datosFinales.clientes)) datosFinales.clientes = [];
     if (!Array.isArray(datosFinales.productos)) datosFinales.productos = [];
     if (typeof datosFinales.produccion !== 'object' || datosFinales.produccion === null) datosFinales.produccion = {};
@@ -50,7 +46,6 @@ function asegurarEstructuraCompleta(datos) {
     if (typeof datosFinales.tiposBola !== 'object' || datosFinales.tiposBola === null) datosFinales.tiposBola = {};
     if (typeof datosFinales.recetasMasa !== 'object' || datosFinales.recetasMasa === null) datosFinales.recetasMasa = {};
     if (typeof datosFinales.configuracion !== 'object' || datosFinales.configuracion === null) datosFinales.configuracion = { costeManoObraHora: 15, diasCaducidad: 5 };
-    
     return datosFinales;
 }
 
@@ -72,71 +67,118 @@ function inicializarSupabase() {
 
 // --- CARGA DE DATOS ---
 async function cargarDatos() {
-    // 1. Cargar desde localStorage (rápido y fiable)
-    let datosLocales = cargarDatosLocales();
-    datosLocales = asegurarEstructuraCompleta(datosLocales);
-
-    // 2. Intentar cargar desde Supabase y actualizar local (en segundo plano si es posible)
+    // 1. Intentar cargar de Supabase (fuente de verdad)
     const client = inicializarSupabase();
     if (client) {
         try {
-            console.log('☁️ Sincronizando con Supabase al cargar...');
+            console.log('☁️ Cargando datos desde Supabase...');
             const { data, error } = await client
                 .from(TABLA_DATOS)
                 .select('data')
                 .eq('id', ID_FIJO)
                 .single();
 
-            if (!error && data && data.data) {
-                console.log('✅ Datos cargados desde Supabase. Actualizando local...');
+            if (error && error.code !== 'PGRST116') {
+                // PGRST116 = no rows found. Si no hay fila, no es error grave.
+                throw error;
+            }
+
+            if (data && data.data) {
+                console.log('✅ Datos cargados desde Supabase. Actualizando caché local...');
                 const datosNube = asegurarEstructuraCompleta(data.data);
-                // Guardamos en local para futuras lecturas
                 guardarDatosLocales(datosNube);
                 return datosNube;
-            } else if (error && error.code === 'PGRST116') {
-                console.warn('⚠️ La tabla app_data está vacía. Se usará local.');
-            } else if (error) {
-                console.warn('⚠️ Error cargando de Supabase. Se usará local.', error);
+            } else {
+                // Si no hay datos en la nube, usar la estructura vacía y guardarla
+                console.warn('⚠️ No hay datos en Supabase. Creando estructura vacía...');
+                const datosVacios = obtenerEstructuraVacia();
+                await guardarDatos(datosVacios); // Forzamos que se cree la fila
+                return datosVacios;
             }
         } catch (error) {
-            console.error('❌ Error crítico cargando de Supabase. Usando caché local.', error);
+            console.error('❌ Error cargando de Supabase. Usando caché local.', error);
+            let datosLocales = cargarDatosLocales();
+            return asegurarEstructuraCompleta(datosLocales);
         }
     }
-    return datosLocales;
+    // Si no hay cliente, cargar solo de local
+    let datosLocales = cargarDatosLocales();
+    return asegurarEstructuraCompleta(datosLocales);
 }
 
 // --- GUARDADO DE DATOS ---
 async function guardarDatos(datos) {
-    // 1. Guardar SIEMPRE en local primero (instantáneo)
+    // 1. Asegurar estructura
     const datosSeguros = asegurarEstructuraCompleta(datos);
+
+    // 2. Guardar en local primero (para que la app sea rápida)
     guardarDatosLocales(datosSeguros);
 
-    // 2. Intentar guardar en Supabase en segundo plano (sin bloquear la app)
+    // 3. Guardar en Supabase y ESPERAR confirmación
     const client = inicializarSupabase();
-    if (client) {
-        // No usamos await aquí para que la app no se bloquee
-        client
+    if (!client) return true; // Si no hay nube, ya se guardó en local
+
+    try {
+        console.log('☁️ Guardando en Supabase...');
+        const { error } = await client
             .from(TABLA_DATOS)
             .upsert({
                 id: ID_FIJO,
                 data: datosSeguros,
                 updated_at: new Date().toISOString()
-            }, { onConflict: 'id' })
-            .then(({ error }) => {
-                if (error) {
-                    console.error('❌ Error guardando en Supabase (segundo plano):', error);
-                } else {
-                    console.log('✅ Datos guardados en Supabase (segundo plano).');
-                }
-            })
-            .catch(error => {
-                console.error('❌ Error crítico guardando en Supabase (segundo plano):', error);
-            });
+            }, { onConflict: 'id' });
+
+        if (error) {
+            console.error('❌ Error guardando en Supabase:', error);
+            return false; // Indicar que falló el guardado en la nube
+        } else {
+            console.log('✅ Datos guardados en Supabase correctamente.');
+            return true;
+        }
+    } catch (error) {
+        console.error('❌ Error crítico guardando en Supabase:', error);
+        return false;
     }
-    return true;
 }
 
-// --- FUNCIONES AUXILIARES PARA LOCALSTORAGE ---
+// --- SUSCRIPCIÓN EN TIEMPO REAL ---
+function suscribirseCambios() {
+    const client = inicializarSupabase();
+    if (!client) return;
+
+    // Si ya hay una suscripción, nos desuscribimos primero
+    if (realtimeSubscription) {
+        client.removeSubscription(realtimeSubscription);
+    }
+
+    console.log('🔄 Suscribiéndose a cambios en tiempo real...');
+    
+    realtimeSubscription = client
+        .channel('public:app_data')
+        .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'app_data', filter: `id=eq.${ID_FIJO}` },
+            (payload) => {
+                console.log('📡 ¡Cambio detectado en Supabase! Recargando datos...', payload);
+                // Actualizamos la caché local con los nuevos datos
+                const datosNube = asegurarEstructuraCompleta(payload.new.data);
+                guardarDatosLocales(datosNube);
+                
+                // Refrescamos la vista actual
+                if (typeof cambiarVista === 'function') {
+                    // Obtenemos la vista activa actual
+                    const vistaActiva = document.querySelector('.nav-btn.active')?.dataset.vista;
+                    if (vistaActiva) {
+                        cambiarVista(vistaActiva);
+                    }
+                }
+                mostrarNotificacion('🔄 Datos actualizados desde otro dispositivo.', 'info');
+            }
+        )
+        .subscribe();
+}
+
+// --- FUNCIONES AUXILIARES ---
 function cargarDatosLocales() {
     try {
         const datosStr = localStorage.getItem('qualityPizzafresh_datos');

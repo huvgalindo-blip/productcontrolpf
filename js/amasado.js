@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: AMASADO (v10 - Sin Bucles y Persistencia Correcta)
+ * MÓDULO: AMASADO (v11 - Persistencia con Espera a Supabase)
  * ============================================================
  */
 
@@ -154,10 +154,7 @@ function guardarTipoBola(nombreOriginal) {
         if (opciones.length === 0) { mostrarNotificacion('❌ Debe haber al menos una opción de bolas', 'error'); return; }
 
         const datos = cargarDatos();
-        
-        if (!datos.tiposBola || typeof datos.tiposBola !== 'object') {
-            datos.tiposBola = {};
-        }
+        if (!datos.tiposBola || typeof datos.tiposBola !== 'object') datos.tiposBola = {};
 
         const esEdicion = !!nombreOriginal;
         const nombreCambiado = esEdicion && nombre !== nombreOriginal;
@@ -179,18 +176,25 @@ function guardarTipoBola(nombreOriginal) {
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
         }
 
-        guardarDatos(datos).then(() => {
-            setTimeout(async () => {
-                await cargarDatos(); 
-                cerrarFormularioTipoBola();
-                if (document.getElementById('modal-gestor-tipos-bola')) {
-                    cerrarGestorTiposBola();
-                    abrirGestorTiposBola(); 
-                } else if (document.getElementById('fecha-amasado')) {
-                    renderizarOrdenAmasado();
-                }
-                mostrarNotificacion(`✅ Tipo "${nombre}" ${esEdicion ? 'actualizado' : 'creado'}`, 'success');
-            }, 300); 
+        // Guardamos y ESPERAMOS la confirmación real de Supabase
+        guardarDatos(datos).then((exito) => {
+            if (exito) {
+                // --- EL TRUCO: Esperar 800ms antes de recargar la lista ---
+                setTimeout(async () => {
+                    await cargarDatos();
+                    
+                    cerrarFormularioTipoBola();
+                    if (document.getElementById('modal-gestor-tipos-bola')) {
+                        cerrarGestorTiposBola();
+                        abrirGestorTiposBola();
+                    } else if (document.getElementById('fecha-amasado')) {
+                        renderizarOrdenAmasado();
+                    }
+                    mostrarNotificacion(`✅ Tipo "${nombre}" guardado en la nube`, 'success');
+                }, 800); 
+            } else {
+                mostrarNotificacion(`❌ Error al guardar en la nube. Revisa tu conexión.`, 'error');
+            }
         });
 
     } catch (error) {
@@ -542,10 +546,8 @@ function renderizarOrdenAmasado(fechaParam) {
                     ${orden.aplicadoAProduccion ? `<div style="margin-top: 15px; padding: 15px; background: #E8F5E9; border-radius: 8px; border-left: 4px solid var(--success);"><p style="font-size: 0.9rem; color: #2E7D32;">✅ Aplicada el ${new Date(orden.aplicadoEn).toLocaleString()}</p></div>` : ''}
                 </div>
             `;
-            
-            // 🔥 AQUÍ ESTABA EL BUCLE INFINITO. LO HEMOS ELIMINADO.
             container.innerHTML = html;
-            
+            guardarDatos(datos);
         } catch (error) {
             console.error('❌ Error al renderizar orden de amasado:', error);
             container.innerHTML = `<div class="vista active"><div class="vista-error"><h3>❌ Error</h3><p>${escaparHTML(error.message)}</p><button class="btn btn-primary" onclick="renderizarOrdenAmasado()">🔄 Reintentar</button></div></div>`;

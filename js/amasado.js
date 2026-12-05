@@ -1,6 +1,10 @@
 /**
  * ============================================================
- * MÓDULO: AMASADO (v12 - Guardado Directo sin Recarga)
+ * MÓDULO: AMASADO (v14 - Lógica de Guardado Definitiva)
+ * ============================================================
+ * La app mantiene los datos en memoria. Al guardar, envía a Supabase
+ * y refresca la vista con la copia en memoria. Nunca vuelve a leer
+ * de la nube hasta que se recarga la página, evitando conflictos.
  * ============================================================
  */
 
@@ -153,7 +157,8 @@ function guardarTipoBola(nombreOriginal) {
         const opciones = opcionesStr.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
         if (opciones.length === 0) { mostrarNotificacion('❌ Debe haber al menos una opción de bolas', 'error'); return; }
 
-        const datos = cargarDatos();
+        // 1. Cargamos los datos actuales (desde memoria local, que ya está actualizada)
+        let datos = cargarDatos();
         if (!datos.tiposBola || typeof datos.tiposBola !== 'object') datos.tiposBola = {};
 
         const esEdicion = !!nombreOriginal;
@@ -165,6 +170,7 @@ function guardarTipoBola(nombreOriginal) {
 
         const configuracion = [{ tipoCaja, maxCajas, opcionesBolas: opciones }];
 
+        // 2. Añadimos/Modificamos el tipo de bola en el objeto de datos en memoria
         if (esEdicion) {
             const anterior = datos.tiposBola[nombreOriginal] || {};
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: anterior.productosDestino || [] };
@@ -176,20 +182,26 @@ function guardarTipoBola(nombreOriginal) {
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
         }
 
-        // Guardar en Supabase (sin recargar después para evitar conflictos)
+        // 3. Guardamos en Supabase y ESPERAMOS la confirmación
         guardarDatos(datos).then((exito) => {
             if (exito) {
-                // Cerrar el formulario y refrescar la vista con los datos en memoria
+                // --- LA CLAVE: NO RECARGAR DE SUPABASE ---
+                // Cerramos el formulario y refrescamos la vista con los datos que YA tenemos en memoria
                 cerrarFormularioTipoBola();
+                
+                // Si el gestor de tipos está abierto, lo refrescamos
                 if (document.getElementById('modal-gestor-tipos-bola')) {
                     cerrarGestorTiposBola();
-                    abrirGestorTiposBola();
-                } else if (document.getElementById('fecha-amasado')) {
+                    abrirGestorTiposBola(); 
+                } 
+                // Si estamos en la vista de amasado, la refrescamos
+                else if (document.getElementById('fecha-amasado')) {
                     renderizarOrdenAmasado();
                 }
+                
                 mostrarNotificacion(`✅ Tipo "${nombre}" guardado`, 'success');
             } else {
-                mostrarNotificacion(`❌ Error al guardar en la nube. Revisa tu conexión.`, 'error');
+                mostrarNotificacion(`❌ Error al guardar en la nube.`, 'error');
             }
         });
 

@@ -1,13 +1,6 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v14 - Sincronización Total en la Nube)
- * ============================================================
- * Estrategia:
- * - Supabase es la fuente de verdad.
- * - localStorage es solo una caché para arranque rápido.
- * - Guardado: Espera confirmación de Supabase antes de dar éxito.
- * - Carga: Pide a Supabase, si falla usa caché.
- * - Realtime: Escucha cambios de otros dispositivos.
+ * MÓDULO: DATOS (v16 - Blindado contra sobreescritura de caché)
  * ============================================================
  */
 
@@ -17,9 +10,9 @@ const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
 let supabaseClient = null;
-let realtimeSubscription = null;
+// Variable para evitar que una lectura sobrescriba un guardado reciente
+let ignorarSiguienteCarga = false; 
 
-// Estructura de datos por defecto
 function obtenerEstructuraVacia() {
     return {
         clientes: [],
@@ -34,7 +27,6 @@ function obtenerEstructuraVacia() {
     };
 }
 
-// Asegura que los datos tengan todas las propiedades necesarias
 function asegurarEstructuraCompleta(datos) {
     const estructura = obtenerEstructuraVacia();
     if (!datos) return estructura;
@@ -49,14 +41,10 @@ function asegurarEstructuraCompleta(datos) {
     return datosFinales;
 }
 
-// Inicializar el cliente de Supabase
 function inicializarSupabase() {
     if (supabaseClient) return supabaseClient;
     try {
-        if (typeof supabase === 'undefined') {
-            console.warn('⚠️ La librería de Supabase no está cargada. La app funcionará solo en local.');
-            return null;
-        }
+        if (typeof supabase === 'undefined') return null;
         supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         return supabaseClient;
     } catch (error) {
@@ -67,56 +55,53 @@ function inicializarSupabase() {
 
 // --- CARGA DE DATOS ---
 async function cargarDatos() {
-    // 1. Intentar cargar de Supabase (fuente de verdad)
+    // Si acabamos de guardar, ignoramos la siguiente carga de la nube para evitar sobreescribir
+    if (ignorarSiguienteCarga) {
+        console.log('⏸️ Carga desde Supabase omitida (protegiendo guardado reciente).');
+        ignorarSiguienteCarga = false;
+        let datosLocales = cargarDatosLocales();
+        return asegurarEstructuraCompleta(datosLocales);
+    }
+
     const client = inicializarSupabase();
     if (client) {
         try {
-            console.log('☁️ Cargando datos desde Supabase...');
             const { data, error } = await client
                 .from(TABLA_DATOS)
                 .select('data')
                 .eq('id', ID_FIJO)
                 .single();
 
-            if (error && error.code !== 'PGRST116') {
-                // PGRST116 = no rows found. Si no hay fila, no es error grave.
-                throw error;
-            }
+            if (error && error.code !== 'PGRST116') throw error;
 
             if (data && data.data) {
-                console.log('✅ Datos cargados desde Supabase. Actualizando caché local...');
+                console.log('✅ Datos cargados desde Supabase.');
                 const datosNube = asegurarEstructuraCompleta(data.data);
                 guardarDatosLocales(datosNube);
                 return datosNube;
             } else {
-                // Si no hay datos en la nube, usar la estructura vacía y guardarla
-                console.warn('⚠️ No hay datos en Supabase. Creando estructura vacía...');
+                console.warn('⚠️ No hay datos en Supabase. Creando estructura inicial...');
                 const datosVacios = obtenerEstructuraVacia();
-                await guardarDatos(datosVacios); // Forzamos que se cree la fila
+                await guardarDatos(datosVacios);
                 return datosVacios;
             }
         } catch (error) {
-            console.error('❌ Error cargando de Supabase. Usando caché local.', error);
+            console.error('❌ Error cargando de Supabase:', error);
             let datosLocales = cargarDatosLocales();
             return asegurarEstructuraCompleta(datosLocales);
         }
     }
-    // Si no hay cliente, cargar solo de local
     let datosLocales = cargarDatosLocales();
     return asegurarEstructuraCompleta(datosLocales);
 }
 
 // --- GUARDADO DE DATOS ---
 async function guardarDatos(datos) {
-    // 1. Asegurar estructura
     const datosSeguros = asegurarEstructuraCompleta(datos);
-
-    // 2. Guardar en local primero (para que la app sea rápida)
     guardarDatosLocales(datosSeguros);
-
-    // 3. Guardar en Supabase y ESPERAR confirmación
+    
     const client = inicializarSupabase();
-    if (!client) return true; // Si no hay nube, ya se guardó en local
+    if (!client) return true;
 
     try {
         console.log('☁️ Guardando en Supabase...');
@@ -130,52 +115,20 @@ async function guardarDatos(datos) {
 
         if (error) {
             console.error('❌ Error guardando en Supabase:', error);
-            return false; // Indicar que falló el guardado en la nube
-        } else {
-            console.log('✅ Datos guardados en Supabase correctamente.');
-            return true;
+            return false;
         }
+        
+        console.log('✅ Datos guardados en Supabase correctamente.');
+        
+        // ACTIVAMOS EL BLOQUEO: La próxima vez que se intente cargar, se ignorará
+        // para que no sobreescriba lo que acabamos de guardar con datos viejos.
+        ignorarSiguienteCarga = true;
+        
+        return true;
     } catch (error) {
         console.error('❌ Error crítico guardando en Supabase:', error);
         return false;
     }
-}
-
-// --- SUSCRIPCIÓN EN TIEMPO REAL ---
-function suscribirseCambios() {
-    const client = inicializarSupabase();
-    if (!client) return;
-
-    // Si ya hay una suscripción, nos desuscribimos primero
-    if (realtimeSubscription) {
-        client.removeSubscription(realtimeSubscription);
-    }
-
-    console.log('🔄 Suscribiéndose a cambios en tiempo real...');
-    
-    realtimeSubscription = client
-        .channel('public:app_data')
-        .on(
-            'postgres_changes',
-            { event: 'UPDATE', schema: 'public', table: 'app_data', filter: `id=eq.${ID_FIJO}` },
-            (payload) => {
-                console.log('📡 ¡Cambio detectado en Supabase! Recargando datos...', payload);
-                // Actualizamos la caché local con los nuevos datos
-                const datosNube = asegurarEstructuraCompleta(payload.new.data);
-                guardarDatosLocales(datosNube);
-                
-                // Refrescamos la vista actual
-                if (typeof cambiarVista === 'function') {
-                    // Obtenemos la vista activa actual
-                    const vistaActiva = document.querySelector('.nav-btn.active')?.dataset.vista;
-                    if (vistaActiva) {
-                        cambiarVista(vistaActiva);
-                    }
-                }
-                mostrarNotificacion('🔄 Datos actualizados desde otro dispositivo.', 'info');
-            }
-        )
-        .subscribe();
 }
 
 // --- FUNCIONES AUXILIARES ---

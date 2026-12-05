@@ -69,10 +69,10 @@ async function inicializarApp() {
     configurarEventos();
     cambiarVista('produccion');
 
-    // --- 5. ACTIVAR SINCRONIZACIÓN EN TIEMPO REAL ---
-    if (typeof suscribirseCambios === 'function') {
-        suscribirseCambios();
-    }
+    // --- 5. SINCRONIZACIÓN EN TIEMPO REAL (DESACTIVADA TEMPORALMENTE) ---
+    // if (typeof suscribirseCambios === 'function') {
+    //     suscribirseCambios();
+    // }
 
     console.log('');
     console.log('✅ Aplicación inicializada correctamente');

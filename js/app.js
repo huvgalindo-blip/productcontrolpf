@@ -17,7 +17,7 @@ async function inicializarApp() {
     // --- 1. ESPERAR A LOS DATOS DE SUPABASE ---
     let datos = null;
     try {
-        datos = await cargarDatos();
+        datos = await cargarDatosIniciales();
         console.log('☁️ Datos sincronizados con Supabase (o caché local)');
     } catch (error) {
         console.error('❌ Error crítico cargando datos iniciales:', error);

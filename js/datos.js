@@ -18,6 +18,8 @@ const ID_FIJO = 1;
 let supabaseClient = null;
 // Bandera para saber si ya hemos cargado los datos iniciales
 let datosInicialesCargados = false;
+// Copia de respaldo por si localStorage no está disponible
+let datosEnMemoria = null;
 
 function obtenerEstructuraVacia() {
     return {
@@ -59,13 +61,15 @@ function inicializarSupabase() {
     }
 }
 
-// --- CARGA DE DATOS (SOLO LA PRIMERA VEZ) ---
-async function cargarDatos() {
-    // Si ya hemos cargado los datos iniciales, usamos la memoria local
-    if (datosInicialesCargados) {
-        let datosLocales = cargarDatosLocales();
-        return asegurarEstructuraCompleta(datosLocales);
-    }
+// --- LECTURA SÍNCRONA (FUENTE DE VERDAD EN EJECUCIÓN: MEMORIA LOCAL) ---
+// Nunca consulta Supabase. Devuelve un objeto, no una Promesa.
+function cargarDatos() {
+    return asegurarEstructuraCompleta(cargarDatosLocales() || datosEnMemoria);
+}
+
+// --- CARGA INICIAL DESDE SUPABASE (SOLO UNA VEZ, AL ARRANCAR) ---
+async function cargarDatosIniciales() {
+    if (datosInicialesCargados) return cargarDatos();
 
     // Si es la primera vez, intentamos cargar de Supabase
     const client = inicializarSupabase();
@@ -152,6 +156,7 @@ function cargarDatosLocales() {
 }
 
 function guardarDatosLocales(datos) {
+    datosEnMemoria = datos;
     try {
         localStorage.setItem('qualityPizzafresh_datos', JSON.stringify(datos));
     } catch (e) {

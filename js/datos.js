@@ -1,6 +1,12 @@
 /**
  * ============================================================
- * MÓDULO: DATOS (v16 - Blindado contra sobreescritura de caché)
+ * MÓDULO: DATOS (v17 - Independencia Total de la Nube)
+ * ============================================================
+ * Estrategia:
+ * - Al cargar la app, se pide a Supabase UNA VEZ y se guarda en memoria.
+ * - A partir de ahí, la app trabaja con la memoria (localStorage).
+ * - Al guardar, se guarda en memoria Y en Supabase (en segundo plano).
+ * - La app NUNCA vuelve a pedir datos a Supabase hasta que se recarga.
  * ============================================================
  */
 
@@ -10,8 +16,8 @@ const TABLA_DATOS = 'app_data';
 const ID_FIJO = 1;
 
 let supabaseClient = null;
-// Variable para evitar que una lectura sobrescriba un guardado reciente
-let ignorarSiguienteCarga = false; 
+// Bandera para saber si ya hemos cargado los datos iniciales
+let datosInicialesCargados = false;
 
 function obtenerEstructuraVacia() {
     return {
@@ -53,19 +59,19 @@ function inicializarSupabase() {
     }
 }
 
-// --- CARGA DE DATOS ---
+// --- CARGA DE DATOS (SOLO LA PRIMERA VEZ) ---
 async function cargarDatos() {
-    // Si acabamos de guardar, ignoramos la siguiente carga de la nube para evitar sobreescribir
-    if (ignorarSiguienteCarga) {
-        console.log('⏸️ Carga desde Supabase omitida (protegiendo guardado reciente).');
-        ignorarSiguienteCarga = false;
+    // Si ya hemos cargado los datos iniciales, usamos la memoria local
+    if (datosInicialesCargados) {
         let datosLocales = cargarDatosLocales();
         return asegurarEstructuraCompleta(datosLocales);
     }
 
+    // Si es la primera vez, intentamos cargar de Supabase
     const client = inicializarSupabase();
     if (client) {
         try {
+            console.log('☁️ Cargando datos iniciales desde Supabase...');
             const { data, error } = await client
                 .from(TABLA_DATOS)
                 .select('data')
@@ -75,60 +81,63 @@ async function cargarDatos() {
             if (error && error.code !== 'PGRST116') throw error;
 
             if (data && data.data) {
-                console.log('✅ Datos cargados desde Supabase.');
+                console.log('✅ Datos cargados desde Supabase. Guardando en memoria local.');
                 const datosNube = asegurarEstructuraCompleta(data.data);
                 guardarDatosLocales(datosNube);
+                datosInicialesCargados = true;
                 return datosNube;
             } else {
                 console.warn('⚠️ No hay datos en Supabase. Creando estructura inicial...');
                 const datosVacios = obtenerEstructuraVacia();
                 await guardarDatos(datosVacios);
+                datosInicialesCargados = true;
                 return datosVacios;
             }
         } catch (error) {
-            console.error('❌ Error cargando de Supabase:', error);
+            console.error('❌ Error cargando de Supabase. Usando caché local:', error);
             let datosLocales = cargarDatosLocales();
+            datosInicialesCargados = true;
             return asegurarEstructuraCompleta(datosLocales);
         }
     }
+    
+    // Si no hay cliente, usar local
     let datosLocales = cargarDatosLocales();
+    datosInicialesCargados = true;
     return asegurarEstructuraCompleta(datosLocales);
 }
 
-// --- GUARDADO DE DATOS ---
+// --- GUARDADO DE DATOS (MEMORIA + NUBE EN SEGUNDO PLANO) ---
 async function guardarDatos(datos) {
     const datosSeguros = asegurarEstructuraCompleta(datos);
+    
+    // 1. Guardar SIEMPRE en memoria local primero (instantáneo)
     guardarDatosLocales(datosSeguros);
     
+    // 2. Enviar a Supabase en segundo plano (sin esperar)
     const client = inicializarSupabase();
-    if (!client) return true;
-
-    try {
-        console.log('☁️ Guardando en Supabase...');
-        const { error } = await client
+    if (client) {
+        console.log('☁️ Guardando en Supabase (segundo plano)...');
+        client
             .from(TABLA_DATOS)
             .upsert({
                 id: ID_FIJO,
                 data: datosSeguros,
                 updated_at: new Date().toISOString()
-            }, { onConflict: 'id' });
-
-        if (error) {
-            console.error('❌ Error guardando en Supabase:', error);
-            return false;
-        }
-        
-        console.log('✅ Datos guardados en Supabase correctamente.');
-        
-        // ACTIVAMOS EL BLOQUEO: La próxima vez que se intente cargar, se ignorará
-        // para que no sobreescriba lo que acabamos de guardar con datos viejos.
-        ignorarSiguienteCarga = true;
-        
-        return true;
-    } catch (error) {
-        console.error('❌ Error crítico guardando en Supabase:', error);
-        return false;
+            }, { onConflict: 'id' })
+            .then(({ error }) => {
+                if (error) {
+                    console.error('❌ Error guardando en Supabase (segundo plano):', error);
+                } else {
+                    console.log('✅ Datos guardados en Supabase correctamente.');
+                }
+            })
+            .catch(error => {
+                console.error('❌ Error crítico guardando en Supabase (segundo plano):', error);
+            });
     }
+    
+    return true;
 }
 
 // --- FUNCIONES AUXILIARES ---

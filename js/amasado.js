@@ -142,7 +142,7 @@ function cerrarFormularioTipoBola() {
     if (modal) modal.remove();
 }
 
-function guardarTipoBola(nombreOriginal) {
+async function guardarTipoBola(nombreOriginal) {
     try {
         const nombre = (document.getElementById('tb-nombre')?.value || '').trim();
         const peso = parseFloat(document.getElementById('tb-peso')?.value) || 0;
@@ -157,7 +157,7 @@ function guardarTipoBola(nombreOriginal) {
         const opciones = opcionesStr.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
         if (opciones.length === 0) { mostrarNotificacion('❌ Debe haber al menos una opción de bolas', 'error'); return; }
 
-        // 1. Cargamos los datos actuales (desde memoria local, que ya está actualizada)
+        // 1. Cargamos los datos actuales
         let datos = cargarDatos();
         if (!datos.tiposBola || typeof datos.tiposBola !== 'object') datos.tiposBola = {};
 
@@ -182,28 +182,18 @@ function guardarTipoBola(nombreOriginal) {
             datos.tiposBola[nombre] = { peso, configuraciones: configuracion, productosDestino: [] };
         }
 
-        // 3. Guardamos en Supabase y ESPERAMOS la confirmación
-        guardarDatos(datos).then((exito) => {
-            if (exito) {
-                // --- LA CLAVE: NO RECARGAR DE SUPABASE ---
-                // Cerramos el formulario y refrescamos la vista con los datos que YA tenemos en memoria
-                cerrarFormularioTipoBola();
-                
-                // Si el gestor de tipos está abierto, lo refrescamos
-                if (document.getElementById('modal-gestor-tipos-bola')) {
-                    cerrarGestorTiposBola();
-                    abrirGestorTiposBola(); 
-                } 
-                // Si estamos en la vista de amasado, la refrescamos
-                else if (document.getElementById('fecha-amasado')) {
-                    renderizarOrdenAmasado();
-                }
-                
-                mostrarNotificacion(`✅ Tipo "${nombre}" guardado`, 'success');
-            } else {
-                mostrarNotificacion(`❌ Error al guardar en la nube.`, 'error');
-            }
-        });
+        // 3. Guardamos en Supabase y ESPERAMOS a que termine
+        await guardarDatos(datos); // <-- AWAIT CLAVE
+
+        // 4. Ahora que los datos están guardados en local, refrescamos la vista
+        cerrarFormularioTipoBola();
+        if (document.getElementById('modal-gestor-tipos-bola')) {
+            cerrarGestorTiposBola();
+            abrirGestorTiposBola(); // Vuelve a abrir con los datos actualizados
+        } else if (document.getElementById('fecha-amasado')) {
+            renderizarOrdenAmasado();
+        }
+        mostrarNotificacion(`✅ Tipo "${nombre}" guardado`, 'success');
 
     } catch (error) {
         console.error('Error al guardar tipo de bola:', error);

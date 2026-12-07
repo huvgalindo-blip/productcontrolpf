@@ -1,40 +1,37 @@
 /* ============================================================
-   Quality Pizzafresh — Loader del seed de clientes (1VERONA)
-   ============================================================
-   - Se ejecuta UNA sola vez por instalación (flag en localStorage).
-   - Añade los clientes de window.CLIENTES_SEED que no existan
-     (comparando por `codigo`).
-   - No borra ni modifica los clientes actuales.
-   - Los duplicados ya vienen renumerados con sufijo B desde el seed.
+   Quality Pizzafresh — Loader del seed de clientes
+   - Se ejecuta UNA sola vez (flag clientesSeedAplicado_v1).
+   - Espera a que cargarDatosIniciales() (Supabase/local) termine,
+     para no sobrescribir datos de la nube.
+   - Añade los clientes de window.CLIENTES_SEED cuyo `codigo` no exista.
    ============================================================ */
-
 (function () {
   'use strict';
 
   const CLAVE_FLAG = 'clientesSeedAplicado_v1';
+  const ESPERA_MS = 100;
+  const MAX_ESPERA_MS = 30000;
+
+  function appLista() {
+    return typeof datosInicialesCargados !== 'undefined' && datosInicialesCargados === true;
+  }
 
   function aplicarSeed() {
-    // Ya aplicado antes → salir
-    if (localStorage.getItem(CLAVE_FLAG)) {
-      console.log('[clientes-seed] Ya aplicado previamente. Omitiendo.');
-      return;
-    }
+    if (localStorage.getItem(CLAVE_FLAG)) return;
 
-    // Validaciones defensivas
     if (typeof cargarDatos !== 'function' || typeof guardarDatos !== 'function') {
-      console.warn('[clientes-seed] cargarDatos/guardarDatos no disponibles. ¿datos.js cargado?');
+      console.warn('[clientes-seed] cargarDatos/guardarDatos no disponibles.');
       return;
     }
-    if (!window.CLIENTES_SEED || !Array.isArray(window.CLIENTES_SEED)) {
-      console.warn('[clientes-seed] window.CLIENTES_SEED no encontrado. ¿clientes-seed.js cargado?');
+    if (!Array.isArray(window.CLIENTES_SEED)) {
+      console.warn('[clientes-seed] window.CLIENTES_SEED no encontrado.');
       return;
     }
 
     const datos = cargarDatos();
     if (!Array.isArray(datos.clientes)) datos.clientes = [];
 
-    const codigosExistentes = new Set(datos.clientes.map(c => String(c.codigo)));
-
+    const existentes = new Set(datos.clientes.map(c => String(c.codigo).trim()));
     const baseId = Date.now();
     let añadidos = 0;
     let omitidos = 0;
@@ -42,22 +39,21 @@
     window.CLIENTES_SEED.forEach((c, i) => {
       const codigo = String(c.codigo || '').trim();
       if (!codigo) return;
-
-      if (codigosExistentes.has(codigo)) {
-        omitidos++;
-        return;
-      }
+      if (existentes.has(codigo)) { omitidos++; return; }
 
       datos.clientes.push({
         id: baseId + i,
         codigo,
-        nombre: (c.nombre || '(sin nombre)').trim(),
-        pais: c.pais || 'España',
-        activo: true,
-        notas: '',
-        origen: 'seed_1verona'
+        nombre: (c.nombre || '').trim(),
+        poblacion: c.poblacion || '',
+        dni: c.dni || '',
+        nombreCompleto: c.nombreCompleto || '',
+        email: c.email || '',
+        codigoPostal: c.codigoPostal || '',
+        activo: c.activo !== false,
+        categoria: c.categoria || 'Envío 24 horas'
       });
-      codigosExistentes.add(codigo);
+      existentes.add(codigo);
       añadidos++;
     });
 
@@ -68,26 +64,29 @@
       omitidos,
       totalSeed: window.CLIENTES_SEED.length
     }));
+    console.log(`[clientes-seed] Añadidos ${añadidos}, omitidos ${omitidos}.`);
 
-    console.log(`[clientes-seed] ✅ Añadidos ${añadidos} clientes. Omitidos por código existente: ${omitidos}. Total seed: ${window.CLIENTES_SEED.length}.`);
-
-    // Refresco visual si la función existe
-    if (typeof renderizarClientes === 'function') {
-      try { renderizarClientes(); } catch (_) {}
+    if (añadidos > 0 && typeof renderizarClientes === 'function' && document.querySelector('.nav-btn.active[data-vista="clientes"]')) {
+      try { renderizarClientes(); } catch (e) { console.warn('[clientes-seed] No se pudo refrescar la vista', e); }
     }
   }
 
-  // Ejecutar cuando el DOM esté listo (garantiza que datos.js ya se ha cargado)
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', aplicarSeed);
-  } else {
-    aplicarSeed();
+  function esperarApp() {
+    const inicio = Date.now();
+    const timer = setInterval(() => {
+      if (appLista() || Date.now() - inicio > MAX_ESPERA_MS) {
+        clearInterval(timer);
+        if (appLista()) aplicarSeed();
+        else console.warn('[clientes-seed] La app no terminó de inicializar; seed no aplicado.');
+      }
+    }, ESPERA_MS);
   }
 
-  // Exponer función de reseteo por si necesitas re-aplicar el seed
-  // (ej. tras cambiar el .txt y regenerar clientes-seed.js)
   window.resetearSeedClientes = function () {
     localStorage.removeItem(CLAVE_FLAG);
-    console.log('[clientes-seed] Flag borrado. Recarga la página para re-aplicar.');
+    console.log('[clientes-seed] Flag borrado. Recarga para re-aplicar.');
   };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', esperarApp);
+  else esperarApp();
 })();

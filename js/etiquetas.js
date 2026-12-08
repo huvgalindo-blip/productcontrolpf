@@ -6,16 +6,12 @@
 
 const CLAVE_HISTORIAL_ETIQUETAS = 'historialEtiquetas';
 const MAX_HISTORIAL_ETIQUETAS = 50;
-const URL_LOGO = 'https://qualitypizzafresh.com/img/cms/LOGOTIPO_QUALITY_PIZZAFRESH_1.png';
-
-let logoBase64Cache = null;
-
 const FORMATOS_ETIQUETA = {
     vertical: { ancho: 68, alto: 80, etiqueta: '🖨️ Vertical (68 × 80 mm)' }
 };
 
 const FORMATO_DEFECTO = 'vertical';
-const MARGEN_TOTAL_MM = 3;
+const MARGEN_TOTAL_MM = 2;
 
 const DATOS_OPERADOR = {
     razonSocial: 'Hermanos Viudes S.L.',
@@ -44,27 +40,6 @@ const TEXTOS_I18N = {
 
 const TEXTOS_CONSERVACION = { es: 'Mantener refrigeradas entre 0°C y 4°C', pt: 'Manter refrigerado entre 0°C e 4°C', fr: 'Conserver au réfrigérateur entre 0°C et 4°C', en: 'Keep refrigerated between 0°C and 4°C' };
 const TEXTOS_ELABORACION = { es: 'Cocinar en horno a 200°C-300°C aprox.', pt: 'Cozinhar no forno a 200°C-300°C aprox.', fr: 'Cuire au four à 200°C-300°C env.', en: 'Bake in oven at 200°C-300°C approx.' };
-
-async function cargarLogoBase64() {
-    if (logoBase64Cache) return logoBase64Cache;
-    return new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = function() {
-            try {
-                const canvas = document.createElement('canvas');
-                canvas.width = img.width; canvas.height = img.height;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0);
-                logoBase64Cache = canvas.toDataURL('image/png');
-                resolve(logoBase64Cache);
-            } catch (e) { resolve(null); }
-        };
-        img.onerror = function() { resolve(null); };
-        setTimeout(() => resolve(null), 3000);
-        img.src = URL_LOGO;
-    });
-}
 
 function fichaTecnicaPorDefecto() {
     return {
@@ -181,8 +156,6 @@ function renderizarEtiquetas() {
             const productos = (typeof obtenerProductosActivos === 'function' ? obtenerProductosActivos(datos) : []).map(asegurarFichaTecnicaProducto);
             const clientes = (typeof obtenerClientesActivos === 'function' ? obtenerClientesActivos(datos) : []);
             const historial = obtenerHistorialEtiquetas(datos);
-            cargarLogoBase64();
-
             let html = `
                 <div class="vista active">
                     <div class="vista-header">
@@ -274,44 +247,45 @@ function renderizarVistaPreviaEtiqueta(datos) {
     const producto = productos.find(p => p.id === e.productoId);
     if (!producto) return `<div style="width: 340px; height: 280px; border: 1px dashed #ccc; display: flex; align-items: center; justify-content: center; color: #999; text-align: center;">Selecciona un producto</div>`;
 
-    const dim = FORMATOS_ETIQUETA[e.formato] || FORMATOS_ETIQUETA.vertical;
-    const escala = Math.min(360 / dim.ancho, 360 / dim.alto);
-    const idioma = e.idioma, t = TEXTOS_I18N[idioma];
-    const ing = producto[`ingredientes${idioma.toUpperCase()}`] || producto.ingredientesES;
-    const aler = producto[`alergenos${idioma.toUpperCase()}`] || producto.alergenosES;
-    const nut = producto.nutricional;
-
-    const logoHTML = logoBase64Cache ? `<img src="${logoBase64Cache}" style="height: ${escala * 6}px; max-width: ${escala * 22}px; object-fit: contain;">` : `<span style="font-size: ${escala * 1.8}px; font-weight: bold;">PIZZAFRESH</span>`;
-
-    const filasNut = [
-        [t.energia, `${nut.energiaKJ}KJ/${nut.energiaKcal}kcal`], [t.grasas, `${nut.grasas}g`], [t.grasasSaturadas, `${nut.grasasSaturadas}g`],
-        [t.hidratos, `${nut.hidratos}g`], [t.azucares, `${nut.azucares}g`], [t.proteinas, `${nut.proteinas}g`], [t.sal, `${nut.sal}g`]
-    ];
-
+    const documento = `<!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><style>${estilosEtiqueta()}</style></head><body>${renderizarEtiquetaParaImpresion(e, producto)}</body></html>`;
     return `
-        <div style="width: ${dim.ancho * escala}px; height: ${dim.alto * escala}px; border: 1px dashed #999; background: white; padding: ${MARGEN_TOTAL_MM * escala}px; box-sizing: border-box; font-family: Arial, sans-serif; display: flex; flex-direction: column; font-size: ${escala * 2}px; overflow: hidden;">
-            <div style="display: flex; align-items: center; gap: ${escala * 1.5}px; border-bottom: 0.5px solid #000; padding-bottom: ${escala * 0.5}px;">
-                <div style="flex-shrink: 0;">${logoHTML}</div>
-                <div style="flex: 1; font-size: ${escala * 1.6}px; font-weight: bold; text-align: right; line-height: 1.1;">${DATOS_OPERADOR.razonSocial}<br><span style="font-weight: normal; font-size: ${escala * 1.4}px;">RGSEAA: ${DATOS_OPERADOR.rgseaa}</span></div>
-            </div>
-            <div style="text-align: center; font-size: ${escala * 1.8}px; font-weight: bold; margin: ${escala * 0.8}px 0; background: #000; color: #fff; padding: ${escala * 0.4}px; border-radius: 2px;">LOTE: ${escaparHTML(e.lote)}</div>
-            <div style="font-weight: bold; text-align: center; font-size: ${escala * 2.2}px; margin: ${escala * 0.5}px 0;">${escaparHTML(producto.nombre).toUpperCase()}</div>
-            <div style="font-size: ${escala * 1.5}px; margin-bottom: ${escala * 0.6}px; line-height: 1.1;"><strong>${t.fechaElaboracion}:</strong> ${formatearFechaEtiqueta(e.fechaProduccion)}<br><strong>${t.consumoPreferente}:</strong> ${formatearFechaEtiqueta(e.fechaCaducidad)}</div>
-            <div style="font-weight: bold; font-size: ${escala * 1.6}px; margin-top: ${escala * 0.4}px;">${t.ingredientes}:</div>
-            <div style="font-size: ${escala * 1.4}px; line-height: 1.1; margin-bottom: ${escala * 0.6}px;">${resaltarIngredientes(ing)}</div>
-            <div style="border: 0.5px solid #000; padding: ${escala * 0.4}px; margin-bottom: ${escala * 0.6}px;"><span style="font-weight: bold; font-size: ${escala * 1.6}px;">${t.alergenos}: </span><span style="font-weight: 900; font-size: ${escala * 1.4}px; line-height: 1.1;">${escaparHTML(aler)}</span></div>
-            <div style="font-weight: bold; font-size: ${escala * 1.6}px; margin-top: ${escala * 0.2}px;">${t.infoNutricional}</div>
-            <div style="font-size: ${escala * 1.3}px; margin-bottom: ${escala * 0.2}px;"><em>${t.valorMedio}</em></div>
-            <table style="width: 100%; border-collapse: collapse; font-size: ${escala * 1.4}px; line-height: 1.1; margin-top: ${escala * 0.2}px;">
-                <thead><tr><th style="border: 0.3px solid #000; padding: ${escala * 0.2}px; background: #000; color: #fff; text-align: left;">${t.colNutriente}</th><th style="border: 0.3px solid #000; padding: ${escala * 0.2}px; background: #000; color: #fff; text-align: right;">${t.colValor}</th></tr></thead>
-                <tbody>${filasNut.map(([k, v]) => `<tr><td style="border: 0.3px solid #000; padding: ${escala * 0.2}px;">${k}</td><td style="border: 0.3px solid #000; padding: ${escala * 0.2}px; text-align: right; white-space: nowrap;">${v}</td></tr>`).join('')}</tbody>
-            </table>
-            <div style="font-weight: bold; font-size: ${escala * 1.5}px; margin-top: ${escala * 0.4}px;">${t.conservacion}:</div>
-            <div style="font-size: ${escala * 1.3}px; line-height: 1.1;">${TEXTOS_CONSERVACION[idioma]}</div>
-            <div style="font-weight: bold; font-size: ${escala * 1.5}px; margin-top: ${escala * 0.3}px;">${t.elaboracion}:</div>
-            <div style="font-size: ${escala * 1.3}px; line-height: 1.1;">${TEXTOS_ELABORACION[idioma]}</div>
-            <div style="margin-top: auto; font-size: ${escala * 1.2}px; text-align: center; border-top: 0.5px solid #000; padding-top: ${escala * 0.3}px;">${DATOS_OPERADOR.direccion}</div>
-        </div>
+        <iframe title="Vista previa de la etiqueta" style="display:block; width:68mm; height:80mm; max-width:100%; border:1px dashed #999; box-sizing:content-box;"
+            srcdoc="${escaparHTML(documento)}" onload="comprobarVistaPreviaEtiqueta(this)"></iframe>
+        <p class="aviso-etiqueta" role="alert" style="display:none; color:#b00020; margin-top:8px;">El contenido no cabe en la etiqueta de 68 × 80 mm. Acorta los textos antes de imprimir.</p>
+    `;
+}
+
+function etiquetaCabe(documento) {
+    const contenido = documento.querySelector('.contenido-etiqueta');
+    return !!contenido && contenido.scrollHeight <= contenido.clientHeight && contenido.scrollWidth <= contenido.clientWidth;
+}
+
+function comprobarVistaPreviaEtiqueta(iframe) {
+    const aviso = iframe.nextElementSibling;
+    if (aviso) aviso.style.display = etiquetaCabe(iframe.contentDocument) ? 'none' : 'block';
+}
+
+function estilosEtiqueta() {
+    return `
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 68mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        .etiqueta { width: 68mm; height: 80mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        .etiqueta:last-child { break-after: auto; page-break-after: auto; }
+        .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 5pt; line-height: 1.12; overflow-wrap: anywhere; }
+        .contenido-etiqueta > * { flex-shrink: 0; }
+        .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1mm; border-bottom: 0.4pt solid #000; padding-bottom: 0.5mm; }
+        .logo { width: 25mm; height: 6mm; flex: none; }
+        .operador { text-align: right; font-size: 5pt; line-height: 1.1; }
+        .operador small { display: block; font-size: 4.5pt; }
+        .lote { text-align: center; font-size: 6pt; font-weight: bold; background: #000; color: #fff; padding: 0.5mm; margin-top: 0.5mm; }
+        .nombre-producto { font-weight: bold; text-align: center; font-size: 7pt; line-height: 1.1; margin-top: 0.5mm; }
+        .fechas, .seccion, .alergenos { margin-top: 0.5mm; }
+        .alergenos { border: 0.4pt solid #000; padding: 0.5mm; }
+        .tabla-nut { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 4.5pt; line-height: 1.1; margin-top: 0.5mm; }
+        .tabla-nut th, .tabla-nut td { border: 0.3pt solid #000; padding: 0.2mm 0.5mm; }
+        .tabla-nut th { text-align: left; background: #000; color: #fff; }
+        .tabla-nut th:last-child, .tabla-nut td:last-child { text-align: right; }
+        .pie { font-size: 4.5pt; text-align: center; border-top: 0.3pt solid #000; padding-top: 0.5mm; margin-top: auto; }
     `;
 }
 
@@ -394,70 +368,61 @@ function actualizarVistaPreviaEtiqueta() {
 }
 
 function imprimirEtiquetaDirecto() {
-    const e = estadoFormularioEtiqueta;
+    const e = estadoFormularioEtiqueta && { ...estadoFormularioEtiqueta };
     if (!e || !e.productoId || !e.lote) { mostrarNotificacion('⚠️ Selecciona un producto y un lote', 'warning'); return; }
+    if (!Number.isInteger(e.copias) || e.copias < 1 || e.copias > 200) { mostrarNotificacion('⚠️ Indica entre 1 y 200 copias', 'warning'); return; }
 
     try {
         const datos = cargarDatos();
         const productos = (typeof obtenerProductosActivos === 'function' ? obtenerProductosActivos(datos) : []).map(asegurarFichaTecnicaProducto);
         const producto = productos.find(p => p.id === e.productoId);
-        const dim = FORMATOS_ETIQUETA[e.formato] || FORMATOS_ETIQUETA.vertical;
-        const anchoMM = dim.ancho, altoMM = dim.alto;
-        const etiquetaHTML = renderizarEtiquetaParaImpresion(e, producto, anchoMM, altoMM);
+        if (!producto) { mostrarNotificacion('⚠️ El producto ya no está disponible', 'warning'); return; }
+        const etiquetaHTML = renderizarEtiquetaParaImpresion(e, producto);
 
         const ventana = window.open('', '_blank', 'width=500,height=600');
         if (!ventana) { mostrarNotificacion('❌ Bloqueador de ventanas activo.', 'error'); return; }
 
         ventana.document.write(`
-            <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Imprimir</title>
+            <!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><title>Imprimir</title>
             <style>
-                @page { size: ${anchoMM}mm ${altoMM}mm portrait; margin: 0; }
-                * { margin: 0; padding: 0; box-sizing: border-box; }
-                html, body { width: ${anchoMM}mm; height: ${altoMM}mm; font-family: Arial, sans-serif; color: #000; background: white; }
-                .etiqueta { width: ${anchoMM}mm; height: ${altoMM}mm; padding: ${MARGEN_TOTAL_MM}mm; display: flex; flex-direction: column; page-break-after: always; overflow: hidden; }
-                .etiqueta:last-child { page-break-after: auto; }
-                .cabecera { display: flex; align-items: center; gap: 1.5mm; border-bottom: 0.5pt solid #000; padding-bottom: 0.5mm; margin-bottom: 1mm; }
-                .cabecera img { height: 6mm; max-width: 20mm; object-fit: contain; flex-shrink: 0; filter: grayscale(100%); }
-                .cabecera .texto { flex: 1; text-align: right; font-size: 5pt; font-weight: bold; color: #000; line-height: 1.15; }
-                .cabecera .texto small { display: block; font-weight: normal; font-size: 4pt; }
-                .lote { text-align: center; font-size: 6pt; font-weight: bold; background: #000; color: #fff; padding: 0.5mm 0; margin-bottom: 1mm; border-radius: 1px; }
-                .nombre-producto { font-weight: bold; text-align: center; font-size: 7pt; margin: 0.5mm 0 0.8mm 0; line-height: 1.15; }
-                .fechas { font-size: 5.5pt; margin-bottom: 0.8mm; line-height: 1.2; }
-                .titulo-seccion { font-weight: bold; font-size: 5.5pt; margin-top: 0.6mm; line-height: 1.15; }
-                .texto { font-size: 5pt; line-height: 1.15; }
-                .alergenos { font-weight: 900; font-size: 5pt; color: #000; margin-top: 0.6mm; line-height: 1.15; border: 0.3pt solid #000; padding: 0.5mm; }
-                .tabla-nut { width: 100%; border-collapse: collapse; font-size: 4.5pt; line-height: 1.1; margin-top: 0.3mm; }
-                .tabla-nut th { border: 0.3pt solid #000; padding: 0.3mm 0.6mm; text-align: left; background: #000; color: #fff; font-weight: bold; }
-                .tabla-nut th:last-child { text-align: right; }
-                .tabla-nut td { border: 0.3pt solid #000; padding: 0.3mm 0.6mm; }
-                .tabla-nut td:last-child { text-align: right; white-space: nowrap; }
-                .pie { font-size: 4pt; text-align: center; border-top: 0.3pt solid #000; padding-top: 0.5mm; margin-top: auto; color: #000; line-height: 1.1; }
+                @page { size: 68mm 80mm; margin: 0; }
+                ${estilosEtiqueta()}
             </style></head><body>
                 ${Array(e.copias).fill(etiquetaHTML).join('')}
-                <script>window.onload = function() { setTimeout(function() { window.print(); }, 300); };<\/script>
             </body></html>
         `);
+        ventana.onload = function() {
+            try {
+                if (!etiquetaCabe(ventana.document)) {
+                    ventana.close();
+                    mostrarNotificacion('⚠️ El contenido no cabe en la etiqueta de 68 × 80 mm. Acorta los textos antes de imprimir.', 'warning');
+                    return;
+                }
+                añadirAlHistorialEtiquetas(datos, {
+                    id: 'etq-' + Date.now(), productoId: e.productoId, productoNombre: producto.nombre,
+                    lote: e.lote, fechaProduccion: e.fechaProduccion, fechaCaducidad: e.fechaCaducidad,
+                    idioma: e.idioma, formato: e.formato, copias: e.copias, generadoEn: new Date().toISOString()
+                });
+                ventana.focus();
+                ventana.print();
+                mostrarNotificacion('🖨️ Abriendo diálogo...', 'info');
+            } catch (error) {
+                console.error('❌ Error al imprimir:', error);
+                mostrarNotificacion('❌ Error al imprimir', 'error');
+            }
+        };
         ventana.document.close();
-
-        añadirAlHistorialEtiquetas(datos, {
-            id: 'etq-' + Date.now(), productoId: e.productoId, productoNombre: producto.nombre,
-            lote: e.lote, fechaProduccion: e.fechaProduccion, fechaCaducidad: e.fechaCaducidad,
-            idioma: e.idioma, formato: e.formato, copias: e.copias, generadoEn: new Date().toISOString()
-        });
-        mostrarNotificacion(`🖨️ Abriendo diálogo...`, 'info');
     } catch (error) {
         console.error('❌ Error al imprimir:', error);
         mostrarNotificacion('❌ Error al imprimir', 'error');
     }
 }
 
-function renderizarEtiquetaParaImpresion(e, producto, anchoMM, altoMM) {
+function renderizarEtiquetaParaImpresion(e, producto) {
     const idioma = e.idioma, t = TEXTOS_I18N[idioma];
     const ing = producto[`ingredientes${idioma.toUpperCase()}`] || producto.ingredientesES;
     const aler = producto[`alergenos${idioma.toUpperCase()}`] || producto.alergenosES;
     const nut = producto.nutricional;
-
-    const logoHTML = logoBase64Cache ? `<img src="${logoBase64Cache}" alt="Logo">` : `<span style="font-size: 5pt; font-weight: bold;">PIZZAFRESH</span>`;
 
     const filasNut = [
         [t.energia, `${nut.energiaKJ}KJ/${nut.energiaKcal}kcal`], [t.grasas, `${nut.grasas}g`], [t.grasasSaturadas, `${nut.grasasSaturadas}g`],
@@ -466,18 +431,26 @@ function renderizarEtiquetaParaImpresion(e, producto, anchoMM, altoMM) {
 
     return `
         <div class="etiqueta">
-            <div class="cabecera">${logoHTML}<div class="texto">${DATOS_OPERADOR.razonSocial}<small>RGSEAA: ${DATOS_OPERADOR.rgseaa}</small></div></div>
+          <div class="contenido-etiqueta">
+            <div class="cabecera">
+                <svg class="logo" viewBox="0 0 100 24" role="img" aria-label="Quality Pizzafresh" xmlns="http://www.w3.org/2000/svg">
+                    <text x="0" y="8" font-family="Arial, sans-serif" font-size="8" font-weight="bold" letter-spacing="2">QUALITY</text>
+                    <text x="0" y="21" font-family="Arial, sans-serif" font-size="13" font-weight="bold">PIZZAFRESH</text>
+                </svg>
+                <div class="operador"><strong>${DATOS_OPERADOR.razonSocial}</strong><small>RGSEAA: ${DATOS_OPERADOR.rgseaa}</small></div>
+            </div>
             <div class="lote">LOTE: ${escaparHTML(e.lote)}</div>
-            <div class="nombre-producto">${escaparHTML(producto.nombre).toUpperCase()}</div>
-            <div class="fechas"><strong>${t.fechaElaboracion}:</strong> ${formatearFechaEtiqueta(e.fechaProduccion)}<br><strong>${t.consumoPreferente}:</strong> ${formatearFechaEtiqueta(e.fechaCaducidad)}</div>
-            <div class="titulo-seccion">${t.ingredientes}:</div>
-            <div class="texto">${resaltarIngredientes(ing)}</div>
-            <div class="alergenos">${t.alergenos}: ${escaparHTML(aler)}</div>
-            <div class="titulo-seccion">${t.infoNutricional} <em style="font-weight: normal;">(${t.valorMedio})</em></div>
-            <table class="tabla-nut"><thead><tr><th>${t.colNutriente}</th><th>${t.colValor}</th></tr></thead><tbody>${filasNut.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table>
-            <div class="titulo-seccion">${t.conservacion}:</div><div class="texto">${TEXTOS_CONSERVACION[idioma]}</div>
-            <div class="titulo-seccion">${t.elaboracion}:</div><div class="texto">${TEXTOS_ELABORACION[idioma]}</div>
+            <div class="nombre-producto">${escaparHTML(producto.nombre.toUpperCase())}</div>
+            <div class="fechas"><strong>${t.fechaElaboracion}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaProduccion))}<br><strong>${t.consumoPreferente}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaCaducidad))}</div>
+            <div class="seccion"><strong>${t.ingredientes}:</strong> ${resaltarIngredientes(ing)}</div>
+            <div class="alergenos"><strong>${t.alergenos}:</strong> ${escaparHTML(aler)}</div>
+            <div class="seccion"><strong>${t.infoNutricional}</strong> <em>(${t.valorMedio})</em>
+                <table class="tabla-nut"><thead><tr><th>${t.colNutriente}</th><th>${t.colValor}</th></tr></thead><tbody>${filasNut.map(([k, v]) => `<tr><td>${k}</td><td>${escaparHTML(v)}</td></tr>`).join('')}</tbody></table>
+            </div>
+            <div class="seccion"><strong>${t.conservacion}:</strong> ${TEXTOS_CONSERVACION[idioma]}</div>
+            <div class="seccion"><strong>${t.elaboracion}:</strong> ${TEXTOS_ELABORACION[idioma]}</div>
             <div class="pie">${DATOS_OPERADOR.direccion} · ${DATOS_OPERADOR.paisOrigen}</div>
+          </div>
         </div>
     `;
 }

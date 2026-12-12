@@ -303,7 +303,7 @@ function obtenerOrdenAmasado(datos, fecha) {
         ordenes[fecha] = {
             id: generarIdOrdenAmasado(fecha, Object.keys(ordenes).length + 1),
             fechaAmasado: fecha, fechaUso: calcularFechaUsoPorDefecto(fecha),
-            lineas: [], totalBolas: 0, pesoTotal: 0, aplicadoAProduccion: false,
+            lineas: [], observacionesTiposBola: {}, totalBolas: 0, pesoTotal: 0, aplicadoAProduccion: false,
             temperatura: null, humedad: null, datosClima: null, modelo: 'v2',
             createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
         };
@@ -502,12 +502,12 @@ function renderizarOrdenAmasado(fechaParam) {
                     <div class="vista-header" style="margin-top: 20px;"><h3>📊 Resumen por Tipo de Bola</h3></div>
                     <div class="tabla-container">
                         <table>
-                            <thead><tr><th>Tipo de Bola</th><th>Total Bolas</th><th>Total Cajas</th><th>Nº Torres</th><th>Peso Masa (kg)</th></tr></thead>
+                            <thead><tr><th>Tipo de Bola</th><th>Total Bolas</th><th>Total Cajas</th><th>Nº Torres</th><th>Peso Masa (kg)</th><th>Observaciones</th></tr></thead>
                             <tbody>
                                 ${(() => {
                                     const agrupado = {};
                                     (orden.lineas || []).forEach(l => {
-                                        if (!agrupado[l.tipoBola]) agrupado[l.tipoBola] = { bolas: 0, cajas: 0, torres: 0, peso: 0 };
+                                        if (!agrupado[l.tipoBola]) agrupado[l.tipoBola] = { bolas: 0, cajas: 0, torres: 0, peso: 0, observacion: (orden.observacionesTiposBola || {})[l.tipoBola] || '' };
                                         agrupado[l.tipoBola].bolas += (l.total || 0);
                                         agrupado[l.tipoBola].cajas += (l.cajas || 0);
                                         agrupado[l.tipoBola].torres += 1;
@@ -515,9 +515,9 @@ function renderizarOrdenAmasado(fechaParam) {
                                     });
                                     const filas = Object.keys(agrupado).map(tipo => {
                                         const d = agrupado[tipo];
-                                        return `<tr><td><strong>${escaparHTML(tipo)}</strong></td><td style="font-weight: bold; color: var(--primary);">${d.bolas}</td><td>${d.cajas}</td><td>${d.torres}</td><td>${redondear2(d.peso)} kg</td></tr>`;
+                                        return `<tr><td><strong>${escaparHTML(tipo)}</strong></td><td style="font-weight: bold; color: var(--primary);">${d.bolas}</td><td>${d.cajas}</td><td>${d.torres}</td><td>${redondear2(d.peso)} kg</td><td><input type="text" style="width: 100%; min-width: 200px;" placeholder="Añadir observación..." value="${escaparHTML(d.observacion)}" data-tipo="${escaparHTML(tipo)}" onchange="actualizarObservacionTipoBola(this.dataset.tipo, this.value)"></td></tr>`;
                                     }).join('');
-                                    return filas || '<tr><td colspan="5" class="text-center" style="padding: 20px; color: #999;">No hay datos de amasado</td></tr>';
+                                    return filas || '<tr><td colspan="6" class="text-center" style="padding: 20px; color: #999;">No hay datos de amasado</td></tr>';
                                 })()}
                             </tbody>
                         </table>
@@ -694,6 +694,16 @@ function duplicarTodasLineasAmasado() {
 // ============================================================
 // 9. GUARDAR / APLICAR / DESAPLICAR / ELIMINAR
 // ============================================================
+
+function actualizarObservacionTipoBola(tipo, valor) {
+    const datos = cargarDatos();
+    const fecha = document.getElementById('fecha-amasado')?.value || obtenerFechaActual();
+    const orden = obtenerOrdenAmasado(datos, fecha);
+    if (!orden.observacionesTiposBola) orden.observacionesTiposBola = {};
+    orden.observacionesTiposBola[tipo] = valor;
+    persistirOrdenAmasado(datos, fecha, orden);
+    mostrarNotificacion('✅ Observación guardada', 'success');
+}
 
 function guardarOrdenAmasado() {
     try {

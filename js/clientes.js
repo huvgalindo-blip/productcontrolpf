@@ -15,6 +15,7 @@ function crearClienteVacio() {
         cif: "",
         direccion: "",
         poblacion: "",
+        pais: "España",
         codigoPostal: "",
         provincia: "",
         telefono: "",
@@ -67,6 +68,13 @@ let filtroBusquedaClientes = '';
 let filtroCategoriaClientes = '';
 let paginaActualClientes = 1;
 let clientesPorPagina = 200;
+
+const banderasPaisesClientes = new Map([
+    ['España', '🇪🇸'], ['Portugal', '🇵🇹'], ['Francia', '🇫🇷'],
+    ['Reino Unido', '🇬🇧'], ['Alemania', '🇩🇪'], ['Italia', '🇮🇹'],
+    ['Países Bajos', '🇳🇱'], ['Bélgica', '🇧🇪'], ['Irlanda', '🇮🇪'],
+    ['Suiza', '🇨🇭'], ['Andorra', '🇦🇩'], ['Otros', '🌍']
+]);
 
 function renderizarClientes() {
     const container = document.getElementById('vista-container');
@@ -163,6 +171,12 @@ function renderizarClientes() {
                             <option value="Distribución propia">Distribución propia</option>
                         </select>
                     </div>
+                    <div class="form-group">
+                        <label for="cliente-pais">País</label>
+                        <select id="cliente-pais">
+                            ${Array.from(banderasPaisesClientes.keys(), pais => `<option value="${pais}">${pais}</option>`).join('')}
+                        </select>
+                    </div>
                 </div>
                 <details style="margin: 15px 0; border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 15px;">
                     <summary style="cursor: pointer; font-weight: 600; color: var(--secondary);">📋 Datos adicionales (opcional)</summary>
@@ -221,6 +235,7 @@ function renderizarClientes() {
                             <th>Nombre</th>
                             <th>Categoría (Editable)</th>
                             <th>Población</th>
+                            <th>País</th>
                             <th>Estado</th>
                             <th>Acciones</th>
                         </tr>
@@ -229,7 +244,7 @@ function renderizarClientes() {
     `;
 
     if (clientesEnPagina.length === 0) {
-        html += `<tr><td colspan="6" class="text-center" style="padding: 30px; color: #999;">No se encontraron clientes con ese criterio</td></tr>`;
+        html += `<tr><td colspan="7" class="text-center" style="padding: 30px; color: #999;">No se encontraron clientes con ese criterio</td></tr>`;
     } else {
         clientesEnPagina.forEach(cliente => {
             html += `
@@ -244,6 +259,7 @@ function renderizarClientes() {
                         </select>
                     </td>
                     <td>${escaparHTML(cliente.poblacion) || '<span style="color:#ccc;">—</span>'}</td>
+                    <td>${banderasPaisesClientes.get(cliente.pais || 'España') || ''} ${escaparHTML(cliente.pais || 'España')}</td>
                     <td><span style="color: ${cliente.activo ? 'var(--success)' : 'var(--error)'}">${cliente.activo ? '✅ Activo' : '❌ Inactivo'}</span></td>
                     <td>
                         <button class="btn btn-secondary btn-sm" onclick="editarCliente(${cliente.id})" title="Editar">✏️</button>
@@ -343,6 +359,7 @@ function mostrarFormularioCliente() {
         if (el) el.value = '';
     });
     document.getElementById('cliente-categoria').value = 'Envío 24 horas';
+    seleccionarPaisCliente('España');
     document.getElementById('cliente-editando-id').value = '';
     container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     document.getElementById('cliente-codigo').focus();
@@ -351,6 +368,20 @@ function mostrarFormularioCliente() {
 function cerrarFormularioCliente() {
     const container = document.getElementById('form-cliente-container');
     if (container) container.style.display = 'none';
+}
+
+function seleccionarPaisCliente(pais) {
+    const select = document.getElementById('cliente-pais');
+    const opcionAnterior = select.querySelector('option[data-pais-anterior]');
+    if (opcionAnterior) opcionAnterior.remove();
+    if (!banderasPaisesClientes.has(pais)) {
+        const opcion = document.createElement('option');
+        opcion.value = pais;
+        opcion.textContent = pais;
+        opcion.dataset.paisAnterior = '';
+        select.appendChild(opcion);
+    }
+    select.value = pais;
 }
 
 function editarCliente(id) {
@@ -367,6 +398,7 @@ function editarCliente(id) {
         if (el) el.value = cliente[campo] || '';
     });
     document.getElementById('cliente-categoria').value = cliente.categoria || 'Envío 24 horas';
+    seleccionarPaisCliente(cliente.pais || 'España');
     document.getElementById('cliente-editando-id').value = cliente.id;
     
     const tieneDatosExtra = cliente.razonSocial || cliente.cif || cliente.direccion || cliente.poblacion || cliente.telefono || cliente.email;
@@ -393,6 +425,7 @@ function guardarCliente() {
     if (!Array.isArray(datos.clientes)) datos.clientes = [];
 
     const camposExtra = {
+        pais: document.getElementById('cliente-pais').value,
         razonSocial: document.getElementById('cliente-razonSocial')?.value.trim() || '',
         cif: document.getElementById('cliente-cif')?.value.trim() || '',
         direccion: document.getElementById('cliente-direccion')?.value.trim() || '',

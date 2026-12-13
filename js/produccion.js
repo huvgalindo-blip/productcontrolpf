@@ -53,6 +53,22 @@ function calcularVentasDiarias(pedidos) {
     return ventas;
 }
 
+function calcularEtiquetasPorPais(pedidos, clientes) {
+    const resumen = new Map();
+    pedidos.forEach(pedido => {
+        const cliente = clientes.find(c => c.id === pedido.clienteId);
+        const pais = cliente?.pais || 'España';
+        Object.entries(pedido.productos || {}).forEach(([producto, valor]) => {
+            const cantidad = parseFloat(valor) || 0;
+            if (cantidad <= 0) return;
+            if (!resumen.has(pais)) resumen.set(pais, new Map());
+            const productos = resumen.get(pais);
+            productos.set(producto, (productos.get(producto) || 0) + cantidad);
+        });
+    });
+    return resumen;
+}
+
 function calcularTotalPedido(productos) {
     let total = 0;
     if (productos && typeof productos === 'object') {
@@ -182,6 +198,7 @@ function renderizarProduccion(fechaParam) {
             const esInventarioAmasado = produccion.inventarioDesdeAmasado || !!ordenAmasado;
 
             const ventasDiarias = calcularVentasDiarias(produccion.pedidos);
+            const etiquetasPorPais = calcularEtiquetasPorPais(produccion.pedidos, datos.clientes);
             const estadoBolas = calcularEstadoStockBolas(datos, fecha);
             const hayDeficit = estadoBolas.some(f => f.deficit);
 
@@ -448,6 +465,33 @@ function renderizarProduccion(fechaParam) {
                                     `;
                                 }).join('')}
                                 ${productosConPedidos.length === 0 ? `<tr><td colspan="3" class="text-center" style="padding: 20px; color: #999;">No hay pedidos</td></tr>` : ''}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="vista-header" style="margin-top: 20px;">
+                        <h3>🏷️ Resumen de Etiquetas por País</h3>
+                    </div>
+                    <div class="tabla-container">
+                        <table id="tabla-etiquetas-pais">
+                            <thead>
+                                <tr>
+                                    <th>País</th>
+                                    <th>Producto</th>
+                                    <th>Cantidad de Etiquetas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${Array.from(etiquetasPorPais, ([pais, productos]) =>
+                                    Array.from(productos, ([producto, cantidad]) => `
+                                        <tr>
+                                            <td>${escaparHTML(pais)}</td>
+                                            <td>${escaparHTML(producto)}</td>
+                                            <td>${cantidad}</td>
+                                        </tr>
+                                    `).join('')
+                                ).join('')}
+                                ${etiquetasPorPais.size === 0 ? `<tr><td colspan="3" class="text-center" style="padding: 20px; color: #999;">No hay productos pedidos para este día</td></tr>` : ''}
                             </tbody>
                         </table>
                     </div>

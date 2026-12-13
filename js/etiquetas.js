@@ -21,7 +21,7 @@ const DATOS_OPERADOR = {
 };
 
 const MAPEO_PAIS_IDIOMA = {
-    'España': 'es', 'Portugal': 'pt', 'Francia': 'fr', 'Reino Unido': 'en', 'Alemania': 'en', 'Italia': 'en', 'Países Bajos': 'en', 'Bélgica': 'fr', 'Irlanda': 'en', 'Suiza': 'fr', 'Andorra': 'fr', 'Otros': 'en'
+    'España': 'es', 'Portugal': 'pt', 'Francia': 'fr', 'Reino Unido': 'en', 'Alemania': 'en', 'Italia': 'en', 'Países Bajos': 'en', 'Bélgica': 'fr', 'Irlanda': 'en', 'Suiza': 'fr', 'Andorra': 'fr', 'Otros': 'es'
 };
 
 const IDIOMAS_DISPONIBLES = [
@@ -117,7 +117,7 @@ function formatearFechaEtiqueta(fecha) {
     return `${partes[2]}-${partes[1]}-${partes[0]}`;
 }
 
-function idiomaPorPais(pais) { return MAPEO_PAIS_IDIOMA[pais] || 'en'; }
+function idiomaPorPais(pais) { return MAPEO_PAIS_IDIOMA[pais] || 'es'; }
 function idiomaSugeridoCliente(cliente) { return (!cliente || !cliente.pais) ? 'es' : idiomaPorPais(cliente.pais); }
 
 function resaltarIngredientes(texto) {
@@ -189,6 +189,11 @@ function renderizarEtiquetas() {
 
 function renderizarFormularioEtiqueta(datos, productos, clientes) {
     const e = estadoFormularioEtiqueta;
+    const clienteSeleccionado = e.clienteId ? (datos.clientes || []).find(c => c.id === e.clienteId) : null;
+    const idiomaSugerido = clienteSeleccionado && clienteSeleccionado.pais ? idiomaSugeridoCliente(clienteSeleccionado) : null;
+    const ayudaIdioma = idiomaSugerido && idiomaSugerido === e.idioma
+        ? `<small style="display: block; margin-top: 4px; color: #666;">(sugerido por país: ${escaparHTML(clienteSeleccionado.pais)})</small>`
+        : '';
     return `
         <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px;">
             <h3 style="margin-bottom: 15px;">📦 Producto y destino</h3>
@@ -216,6 +221,7 @@ function renderizarFormularioEtiqueta(datos, productos, clientes) {
                     <select id="etq-idioma" onchange="cambiarIdiomaEtiqueta(this.value)">
                         ${IDIOMAS_DISPONIBLES.map(i => `<option value="${i.codigo}" ${i.codigo === e.idioma ? 'selected' : ''}>${i.nombre}</option>`).join('')}
                     </select>
+                    ${ayudaIdioma}
                 </div>
             </div>
         </div>
@@ -342,7 +348,7 @@ function cambiarClienteEtiqueta(clienteId) {
     if (clienteId) {
         const datos = cargarDatos();
         const cliente = (datos.clientes || []).find(c => c.id === clienteId);
-        if (cliente && cliente.pais) estadoFormularioEtiqueta.idioma = idiomaSugeridoCliente(cliente);
+        estadoFormularioEtiqueta.idioma = idiomaSugeridoCliente(cliente);
     }
     renderizarEtiquetas();
 }

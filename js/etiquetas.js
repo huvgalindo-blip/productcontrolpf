@@ -274,13 +274,13 @@ function comprobarVistaPreviaEtiqueta(iframe) {
 function estilosEtiqueta() {
     return `
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 68mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
-        .etiqueta { width: 68mm; height: 80mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        html, body { margin: 0; padding: 0; width: 68mm; max-width: 68mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        .etiqueta { width: 68mm; height: 80mm; box-sizing: border-box; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; position: relative; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .etiqueta:last-child { break-after: auto; page-break-after: auto; }
         .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 5pt; line-height: 1.12; overflow-wrap: anywhere; }
         .contenido-etiqueta > * { flex-shrink: 0; }
         .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1mm; border-bottom: 0.4pt solid #000; padding-bottom: 0.5mm; }
-        .logo { width: 25mm; height: 6mm; flex: none; }
+        .logo { width: 25mm; height: 6mm; max-height: 6mm; flex: none; }
         .operador { text-align: right; font-size: 5pt; line-height: 1.1; }
         .operador small { display: block; font-size: 4.5pt; }
         .lote { text-align: center; font-size: 6pt; font-weight: bold; background: #000; color: #fff; padding: 0.5mm; margin-top: 0.5mm; }
@@ -385,13 +385,13 @@ function imprimirEtiquetaDirecto() {
         if (!producto) { mostrarNotificacion('⚠️ El producto ya no está disponible', 'warning'); return; }
         const etiquetaHTML = renderizarEtiquetaParaImpresion(e, producto);
 
-        const ventana = window.open('', '_blank', 'width=500,height=600');
+        const ventana = window.open('', '_blank', 'width=400,height=500');
         if (!ventana) { mostrarNotificacion('❌ Bloqueador de ventanas activo.', 'error'); return; }
 
         ventana.document.write(`
-            <!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><title>Imprimir</title>
+            <!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Imprimir</title>
             <style>
-                @page { size: 68mm 80mm; margin: 0; }
+                @page { size: 68mm 80mm portrait; margin: 0; }
                 ${estilosEtiqueta()}
             </style></head><body>
                 ${Array(e.copias).fill(etiquetaHTML).join('')}
@@ -411,6 +411,7 @@ function imprimirEtiquetaDirecto() {
                 });
                 ventana.focus();
                 ventana.print();
+                console.log("Asegúrate de que en el diálogo de impresión el tamaño de papel es 'Personalizado' y las dimensiones son 68mm x 80mm, y que los márgenes son 'Ninguno'");
                 mostrarNotificacion('🖨️ Abriendo diálogo...', 'info');
             } catch (error) {
                 console.error('❌ Error al imprimir:', error);

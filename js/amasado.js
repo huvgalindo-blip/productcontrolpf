@@ -749,7 +749,12 @@ function aplicarOrdenAProduccionUI() {
             if (!tipo) return;
             stockBolas[tipo] = (stockBolas[tipo] || 0) + (l.total || 0);
         });
-        datos.produccion[fechaUso].inventarioBolas = stockBolas;
+        // Suma el stock real del último día con dato (evita duplicar con stockArrastrado)
+        const arrastre = typeof aplicarArrastreStockReal === 'function'
+            ? aplicarArrastreStockReal(datos, fechaUso, stockBolas)
+            : { stock: stockBolas };
+        datos.produccion[fechaUso].inventarioBolas = arrastre.stock;
+        datos.produccion[fechaUso].stockArrastrado = true;
         datos.produccion[fechaUso].inventarioInicial = {};
         datos.produccion[fechaUso].inventarioDesdeAmasado = true;
 
@@ -776,6 +781,7 @@ function desaplicarOrdenAmasado() {
         datos.produccion[fechaUso].inventarioInicial = {};
         datos.produccion[fechaUso].inventarioBolas = {};
         delete datos.produccion[fechaUso].inventarioDesdeAmasado;
+        delete datos.produccion[fechaUso].stockArrastrado;
     }
     orden.aplicadoAProduccion = false;
     delete orden.aplicadoEn;

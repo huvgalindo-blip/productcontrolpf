@@ -83,26 +83,73 @@ function calcularTotalPedido(productos) {
 // 3.1 STOCK DE BOLAS
 // ============================================================
 
+function fechaAISO(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+}
+
+function desplazarFecha(fecha, dias) {
+    const [y, m, d] = fecha.split('-').map(Number);
+    return fechaAISO(new Date(y, m - 1, d + dias));
+}
+
+// Último día anterior (no necesariamente el inmediato: fines de semana, festivos...)
+// con stock real introducido.
+function buscarStockRealAnterior(datos, fecha, maxDias = 60) {
+    for (let i = 1; i <= maxDias; i++) {
+        const f = desplazarFecha(fecha, -i);
+        const real = datos.produccion?.[f]?.stockRealBolas;
+        if (real && Object.keys(real).length > 0) return { ...real };
+    }
+    return null;
+}
+
+// Suma el stock real arrastrado una sola vez (bandera stockArrastrado).
+function aplicarArrastreStockReal(datos, fecha, stockBase) {
+    const stock = { ...(stockBase || {}) };
+    const real = buscarStockRealAnterior(datos, fecha);
+    if (!real) return { stock, arrastrado: false };
+    Object.keys(real).forEach(tipo => {
+        stock[tipo] = (stock[tipo] || 0) + (parseInt(real[tipo]) || 0);
+    });
+    return { stock, arrastrado: true };
+}
+
 function obtenerStockBolasInicial(datos, fecha) {
     const produccion = obtenerProduccionDia(datos, fecha);
 
     if (produccion.inventarioBolas && Object.keys(produccion.inventarioBolas).length > 0) {
+        if (!produccion.stockArrastrado) {
+            const r = aplicarArrastreStockReal(datos, fecha, produccion.inventarioBolas);
+            produccion.stockArrastrado = true;
+            if (r.arrastrado) produccion.inventarioBolas = r.stock;
+            guardarDatos(datos);
+        }
         return { ...produccion.inventarioBolas };
     }
 
     const ordenAmasado = buscarOrdenAmasadoPorFechaUsoSeguro(datos, fecha);
     if (ordenAmasado && typeof obtenerStockBolasDeOrden === 'function') {
-        const stock = obtenerStockBolasDeOrden(ordenAmasado);
-        produccion.inventarioBolas = stock;
+        const r = aplicarArrastreStockReal(datos, fecha, obtenerStockBolasDeOrden(ordenAmasado));
+        produccion.inventarioBolas = r.stock;
         produccion.inventarioDesdeAmasado = true;
+        produccion.stockArrastrado = true;
         guardarDatos(datos);
-        return { ...stock };
+        return { ...r.stock };
     }
 
-    const fechaAnt = new Date(fecha);
-    fechaAnt.setDate(fechaAnt.getDate() - 1);
-    const fechaAntStr = fechaAnt.toISOString().split('T')[0];
-    const prodAnt = datos.produccion[fechaAntStr];
+    // Sin amasado: el stock real del último día con dato; si no hay, se mantiene el comportamiento anterior.
+    const real = aplicarArrastreStockReal(datos, fecha, {});
+    if (real.arrastrado) {
+        produccion.inventarioBolas = real.stock;
+        produccion.stockArrastrado = true;
+        guardarDatos(datos);
+        return { ...real.stock };
+    }
+
+    const prodAnt = datos.produccion[desplazarFecha(fecha, -1)];
     if (prodAnt && prodAnt.inventarioBolas) {
         produccion.inventarioBolas = { ...prodAnt.inventarioBolas };
         guardarDatos(datos);
@@ -110,6 +157,68 @@ function obtenerStockBolasInicial(datos, fecha) {
     }
 
     return {};
+}
+
+function actualizarStockRealBola(fecha, tipo, valor) {
+    const datos = cargarDatos();
+    const produccion = obtenerProduccionDia(datos, fecha);
+    if (!produccion.stockRealBolas) produccion.stockRealBolas = {};
+    if (valor === '' || valor === null || valor === undefined) {
+        delete produccion.stockRealBolas[tipo];
+    } else {
+        produccion.stockRealBolas[tipo] = Math.max(0, parseInt(valor) || 0);
+    }
+    guardarDatos(datos);
+    renderizarProduccion(fecha);
+}
+
+function calcularMerma(fila, stockReal) {
+    if (stockReal === undefined || stockReal === null || stockReal === '') return null;
+    const uds = fila.restante - stockReal;
+    const pct = fila.inicial > 0 ? (uds / fila.inicial) * 100 : 0;
+    return { uds, pct };
+}
+
+function calcularResumenSemanalMermas(datos, fecha) {
+    const [y, m, d] = fecha.split('-').map(Number);
+    const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; // lunes = 0
+    const lunes = desplazarFecha(fecha, -dow);
+    const acum = {};
+
+    for (let i = 0; i < 7; i++) {
+        const f = desplazarFecha(lunes, i);
+        const prod = datos.produccion?.[f];
+        if (!prod || !prod.inventarioBolas) continue;
+        const consumo = calcularConsumoBolas(datos, f);
+        Object.keys(prod.inventarioBolas).forEach(tipo => {
+            const ini = prod.inventarioBolas[tipo] || 0;
+            const con = consumo[tipo] || 0;
+            const a = acum[tipo] || (acum[tipo] = { tipo, inicial: 0, consumido: 0, merma: 0, sumaPct: 0, diasMerma: 0 });
+            a.inicial += ini;
+            a.consumido += con;
+            const mm = calcularMerma({ inicial: ini, restante: ini - con }, prod.stockRealBolas?.[tipo]);
+            if (mm) {
+                a.merma += mm.uds;
+                a.sumaPct += mm.pct;
+                a.diasMerma++;
+            }
+        });
+    }
+
+    return {
+        desde: lunes,
+        hasta: desplazarFecha(lunes, 6),
+        filas: Object.values(acum)
+            .map(a => ({ ...a, pctMedio: a.diasMerma ? a.sumaPct / a.diasMerma : null }))
+            .sort((a, b) => a.tipo.localeCompare(b.tipo))
+    };
+}
+
+function colorMerma(mm) {
+    if (!mm) return '';
+    if (mm.uds < 0) return 'color: var(--error); font-weight: bold;';
+    if (mm.pct > 10) return 'color: #E65100; font-weight: bold;';
+    return 'color: var(--success); font-weight: bold;';
 }
 
 function calcularConsumoBolas(datos, fecha) {
@@ -200,6 +309,7 @@ function renderizarProduccion(fechaParam) {
             const ventasDiarias = calcularVentasDiarias(produccion.pedidos);
             const etiquetasPorPais = calcularEtiquetasPorPais(produccion.pedidos, datos.clientes);
             const estadoBolas = calcularEstadoStockBolas(datos, fecha);
+            const resumenMermas = calcularResumenSemanalMermas(datos, fecha);
             const hayDeficit = estadoBolas.some(f => f.deficit);
 
             const totalPedidos = produccion.pedidos.length;
@@ -375,6 +485,9 @@ function renderizarProduccion(fechaParam) {
                                     <th>Inicial</th>
                                     <th>Consumido</th>
                                     <th>Restante</th>
+                                    <th>Stock Real</th>
+                                    <th>Merma (uds)</th>
+                                    <th>Merma (%)</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -383,7 +496,7 @@ function renderizarProduccion(fechaParam) {
             if (estadoBolas.length === 0) {
                 html += `
                     <tr>
-                        <td colspan="4" class="text-center" style="padding: 20px; color: #999;">
+                        <td colspan="7" class="text-center" style="padding: 20px; color: #999;">
                             Sin stock de bolas para este día (aplica una orden de amasado)
                         </td>
                     </tr>
@@ -397,6 +510,11 @@ function renderizarProduccion(fechaParam) {
                             ? 'color: var(--warning); font-weight: bold;'
                             : 'color: var(--success); font-weight: bold;';
 
+                    const stockReal = produccion.stockRealBolas?.[fila.tipo];
+                    const merma = calcularMerma(fila, stockReal);
+                    const estiloMerma = colorMerma(merma);
+                    const tipoAttr = escaparHTML(fila.tipo).replace(/'/g, '&#39;');
+
                     html += `
                         <tr style="${colorFila}">
                             <td><strong>${escaparHTML(fila.tipo)}</strong></td>
@@ -406,12 +524,48 @@ function renderizarProduccion(fechaParam) {
                                 ${fila.restante}
                                 ${fila.deficit ? ' ⚠️ FALTAN BOLAS' : ''}
                             </td>
+                            <td><input type="number" min="0" style="width: 80px;" value="${stockReal !== undefined ? stockReal : ''}" onchange="actualizarStockRealBola('${fecha}', '${tipoAttr}', this.value)"></td>
+                            <td style="${estiloMerma}">${merma ? merma.uds : '—'}</td>
+                            <td style="${estiloMerma}">${merma ? merma.pct.toFixed(1) + '%' : '—'}</td>
                         </tr>
                     `;
                 });
             }
 
             html += `
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="vista-header" style="margin-top: 20px;">
+                        <h3>📉 Resumen Semanal de Mermas</h3>
+                        <span class="subtitle">${resumenMermas.desde} → ${resumenMermas.hasta}</span>
+                    </div>
+                    <div class="tabla-container">
+                        <table id="tabla-mermas-semanal">
+                            <thead>
+                                <tr>
+                                    <th>Tipo Bola</th>
+                                    <th>Iniciales</th>
+                                    <th>Consumidas</th>
+                                    <th>Merma (uds)</th>
+                                    <th>Merma media (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${resumenMermas.filas.length === 0
+                                    ? '<tr><td colspan="5" class="text-center" style="padding: 20px; color: #999;">Sin datos de stock esta semana</td></tr>'
+                                    : resumenMermas.filas.map(f => {
+                                        const mm = f.pctMedio === null ? null : { uds: f.merma, pct: f.pctMedio };
+                                        const est = colorMerma(mm);
+                                        return `<tr>
+                                    <td><strong>${escaparHTML(f.tipo)}</strong></td>
+                                    <td>${f.inicial}</td>
+                                    <td>${f.consumido}</td>
+                                    <td style="${est}">${mm ? f.merma : '—'}</td>
+                                    <td style="${est}">${mm ? f.pctMedio.toFixed(1) + '%' : '—'}</td>
+                                </tr>`;
+                                    }).join('')}
                             </tbody>
                         </table>
                     </div>

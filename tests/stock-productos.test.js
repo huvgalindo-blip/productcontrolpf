@@ -1,0 +1,140 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+
+function cargarAplicacion(datos) {
+    let guardados = JSON.stringify(datos);
+    const container = { innerHTML: '' };
+    const errores = [];
+    const contexto = vm.createContext({
+        document: { getElementById: () => container },
+        localStorage: {
+            getItem: () => guardados,
+            setItem: (clave, valor) => { guardados = valor; }
+        },
+        console: { error: (...args) => errores.push(args) },
+        setTimeout: fn => fn()
+    });
+    for (const script of ['datos', 'utilidades', 'productos', 'clientes', 'produccion']) {
+        vm.runInContext(fs.readFileSync(path.join(root, 'js', `${script}.js`), 'utf8'), contexto);
+    }
+    return { contexto, container, errores, datos: () => JSON.parse(guardados) };
+}
+
+function datosEjemplo() {
+    return {
+        productos: [
+            { id: 1, nombre: 'Margarita', tipoBola: 'Grande', activo: true },
+            { id: 2, nombre: 'Jamón', tipoBola: 'Grande', activo: true }
+        ],
+        clientes: [],
+        produccion: {
+            '2026-12-11': { pedidos: [], stockRealProductos: { 1: 5, 2: 0 } },
+            '2026-12-14': {
+                pedidos: [{ productos: { Margarita: 7, Jamón: 3 } }],
+                inventarioBolas: { Grande: 50 },
+                stockArrastrado: true,
+                productosProducidos: { 1: 10 }
+            }
+        }
+    };
+}
+
+test('arrastra el último recuento sin duplicarlo y calcula consumo con producción real', () => {
+    const datos = datosEjemplo();
+    const { contexto } = cargarAplicacion(datos);
+    const estado = contexto.calcularEstadoStockProductos(datos, '2026-12-14');
+    assert.equal(estado.fechaOrigen, '2026-12-11');
+    assert.equal(estado.filas[0].stockInicial, 5);
+    assert.equal(estado.filas[0].restante, 8);
+    assert.equal(estado.filas[1].restante, null);
+    assert.equal(contexto.calcularConsumoBolas(datos, '2026-12-14').Grande, 13);
+    assert.equal(contexto.calcularEstadoStockProductos(datos, '2026-12-14').filas[0].stockInicial, 5);
+    datos.produccion['2026-12-14'].productosProducidos[2] = 0;
+    assert.equal(contexto.calcularConsumoBolas(datos, '2026-12-14').Grande, 10);
+    delete datos.produccion['2026-12-14'].productosProducidos[1];
+    assert.equal(contexto.calcularConsumoBolas(datos, '2026-12-14').Grande, 7);
+});
+
+test('distingue recuento cero, recuento parcial y límite de 60 días', () => {
+    const datos = datosEjemplo();
+    const { contexto } = cargarAplicacion(datos);
+    datos.produccion['2026-12-13'] = { stockRealProductos: { 1: 0 } };
+    let estado = contexto.calcularEstadoStockProductos(datos, '2026-12-14');
+    assert.equal(estado.filas[0].stockInicial, 0);
+    assert.equal(estado.filas[1].stockInicial, null);
+    assert.equal(estado.filas[1].restante, null);
+    datos.produccion['2026-12-14'].stockRealProductos = { 1: 5 };
+    estado = contexto.calcularEstadoStockProductos(datos, '2026-12-14');
+    assert.equal(estado.filas[0].merma.uds, -2);
+    assert.equal(estado.filas[0].merma.pct, -20);
+    assert.equal(contexto.obtenerStockProductosInicial(datos, '2027-02-12').fechaOrigen, '2026-12-14');
+    assert.equal(contexto.obtenerStockProductosInicial(datos, '2027-02-13').fechaOrigen, null);
+});
+
+test('guarda y borra los valores editables y renderiza los cálculos', () => {
+    const { contexto, container, errores, datos } = cargarAplicacion(datosEjemplo());
+    contexto.actualizarProductosProducidos('2026-12-14', '1', '10');
+    contexto.actualizarStockRealProducto('2026-12-14', '1', '6');
+    assert.equal(datos().produccion['2026-12-14'].stockRealProductos[1], 6);
+    assert.match(container.innerHTML, /Stock de Productos Terminados/);
+    assert.match(container.innerHTML, /actualizarStockRealProducto/);
+    assert.match(container.innerHTML, /20\.0%/);
+    assert.match(container.innerHTML, /2026-12-14 → 2026-12-20/);
+    contexto.actualizarStockRealProducto('2026-12-14', '1', '0');
+    assert.equal(datos().produccion['2026-12-14'].stockRealProductos[1], 0);
+    contexto.actualizarStockRealProducto('2026-12-14', '1', '');
+    assert.equal(datos().produccion['2026-12-14'].stockRealProductos[1], undefined);
+    contexto.actualizarProductosProducidos('2026-12-14', '1', '');
+    assert.equal(datos().produccion['2026-12-14'].productosProducidos[1], undefined);
+    assert.deepEqual(errores, []);
+});
+
+test('resume solo los días de la semana seleccionada y omite porcentajes sin divisor', () => {
+    const datos = datosEjemplo();
+    datos.produccion['2026-12-14'].stockRealProductos = { 1: 6 };
+    datos.produccion['2026-12-15'] = {
+        pedidos: [{ productos: { Margarita: 1 } }],
+        productosProducidos: { 1: 0 },
+        stockRealProductos: { 1: 4 }
+    };
+    const { contexto } = cargarAplicacion(datos);
+    const resumen = contexto.calcularResumenSemanalProductos(datos, '2026-12-15');
+    const margarita = resumen.filas.find(f => f.nombre === 'Margarita');
+    assert.equal(margarita.producidas, 10);
+    assert.equal(margarita.vendidas, 8);
+    assert.equal(margarita.merma, 3);
+    assert.equal(margarita.diasPct, 1);
+    assert.equal(margarita.sumaPct, 20);
+    assert.equal(contexto.calcularResumenSemanalProductos(datos, '2026-12-21').filas.length, 0);
+});
+
+test('aplicar y deshacer amasado no duplica ni elimina el stock terminado', () => {
+    const inicial = datosEjemplo();
+    inicial.ordenesAmasado = {
+        '2026-12-13': {
+            fechaUso: '2026-12-14',
+            lineas: [{ tipoBola: 'Grande', peso: 200, tipoCaja: 'Caja', cajas: 1, bolasPorCaja: 10, total: 10 }],
+            aplicadoAProduccion: false
+        }
+    };
+    const { contexto, datos } = cargarAplicacion(inicial);
+    contexto.document.getElementById = () => ({ value: '2026-12-13' });
+    contexto.confirm = () => true;
+    vm.runInContext(fs.readFileSync(path.join(root, 'js', 'amasado.js'), 'utf8'), contexto);
+    vm.runInContext('mostrarNotificacion = () => {}; renderizarOrdenAmasado = () => {};', contexto);
+
+    contexto.aplicarOrdenAProduccionUI();
+    assert.equal(datos().ordenesAmasado['2026-12-13'].aplicadoAProduccion, true);
+    assert.equal(contexto.calcularEstadoStockProductos(datos(), '2026-12-14').filas[0].restante, 8);
+    contexto.desaplicarOrdenAmasado();
+    assert.equal(datos().ordenesAmasado['2026-12-13'].aplicadoAProduccion, false);
+    assert.equal(datos().produccion['2026-12-14'].productosProducidos[1], 10);
+    assert.equal(contexto.calcularEstadoStockProductos(datos(), '2026-12-14').filas[0].restante, 8);
+    contexto.aplicarOrdenAProduccionUI();
+    assert.equal(contexto.calcularEstadoStockProductos(datos(), '2026-12-14').filas[0].restante, 8);
+});

@@ -224,17 +224,18 @@ function colorMerma(mm) {
 function calcularConsumoBolas(datos, fecha) {
     const produccion = obtenerProduccionDia(datos, fecha);
     const consumo = {};
-
-    (produccion.pedidos || []).forEach(pedido => {
-        if (!pedido.productos) return;
-        Object.keys(pedido.productos).forEach(nombreProd => {
-            const cant = parseFloat(pedido.productos[nombreProd]) || 0;
-            if (cant <= 0) return;
-            const producto = datos.productos.find(p => p.nombre === nombreProd);
-            const tipo = producto?.tipoBola;
-            if (!tipo) return;
-            consumo[tipo] = (consumo[tipo] || 0) + cant;
-        });
+    const ventas = calcularVentasDiarias(produccion.pedidos);
+    const nombres = new Set(Object.keys(ventas));
+    datos.productos.forEach(producto => {
+        const producidas = produccion.productosProducidos?.[producto.id];
+        if (producidas !== undefined) nombres.add(producto.nombre);
+    });
+    nombres.forEach(nombre => {
+        const producto = datos.productos.find(p => p.nombre === nombre);
+        const tipo = producto?.tipoBola;
+        if (!tipo) return;
+        const cantidad = produccion.productosProducidos?.[producto.id] ?? ventas[nombre] ?? 0;
+        consumo[tipo] = (consumo[tipo] || 0) + cantidad;
     });
 
     return consumo;
@@ -265,6 +266,106 @@ function calcularEstadoStockBolas(datos, fecha) {
     });
 
     return resultado;
+}
+
+// La apertura se deriva del último recuento, sin acumularla en datos persistidos.
+function obtenerStockProductosInicial(datos, fecha) {
+    for (let i = 1; i <= 60; i++) {
+        const fechaOrigen = desplazarFecha(fecha, -i);
+        const stock = datos.produccion?.[fechaOrigen]?.stockRealProductos;
+        if (stock && Object.keys(stock).length > 0) {
+            return { stock: { ...stock }, fechaOrigen };
+        }
+    }
+    return { stock: {}, fechaOrigen: null };
+}
+
+function calcularEstadoStockProductos(datos, fecha) {
+    const produccion = datos.produccion?.[fecha] || {};
+    const inicial = obtenerStockProductosInicial(datos, fecha);
+    const ventas = calcularVentasDiarias(produccion.pedidos);
+    const filas = (datos.productos || [])
+        .filter(p => p.activo || inicial.stock[p.id] !== undefined ||
+            produccion.productosProducidos?.[p.id] !== undefined ||
+            produccion.stockRealProductos?.[p.id] !== undefined || ventas[p.nombre] > 0)
+        .map(p => {
+            const producidas = produccion.productosProducidos?.[p.id];
+            const vendidas = ventas[p.nombre] || 0;
+            const stockInicial = inicial.fechaOrigen && inicial.stock[p.id] === undefined
+                ? null : (inicial.stock[p.id] || 0);
+            const restante = producidas === undefined || stockInicial === null
+                ? null : stockInicial + producidas - vendidas;
+            const stockReal = produccion.stockRealProductos?.[p.id];
+            const merma = restante === null || stockReal == null
+                ? null
+                : {
+                    uds: restante - stockReal,
+                    pct: producidas > 0 ? (restante - stockReal) / producidas * 100 : null
+                };
+            return { producto: p, stockInicial, producidas, vendidas, restante, stockReal, merma };
+        });
+    return { ...inicial, filas };
+}
+
+function actualizarCantidadProducto(fecha, productoId, valor, campo) {
+    const datos = cargarDatos();
+    const produccion = obtenerProduccionDia(datos, fecha);
+    if (valor !== '' && (!/^\d+$/.test(String(valor)) || !Number.isSafeInteger(Number(valor)))) {
+        mostrarNotificacion('⚠️ Introduce un número entero no negativo', 'warning');
+        renderizarProduccion(fecha);
+        return;
+    }
+    if (!produccion[campo]) produccion[campo] = {};
+    if (valor === '') {
+        delete produccion[campo][productoId];
+    } else {
+        produccion[campo][productoId] = Number(valor);
+    }
+    guardarDatos(datos);
+    renderizarProduccion(fecha);
+}
+
+function actualizarStockRealProducto(fecha, productoId, valor) {
+    actualizarCantidadProducto(fecha, productoId, valor, 'stockRealProductos');
+}
+
+function actualizarProductosProducidos(fecha, productoId, valor) {
+    actualizarCantidadProducto(fecha, productoId, valor, 'productosProducidos');
+}
+
+function calcularResumenSemanalProductos(datos, fecha) {
+    const [y, m, d] = fecha.split('-').map(Number);
+    const dow = (new Date(y, m - 1, d).getDay() + 6) % 7;
+    const desde = desplazarFecha(fecha, -dow);
+    const acumulado = new Map();
+    for (let i = 0; i < 7; i++) {
+        const dia = desplazarFecha(desde, i);
+        if (!datos.produccion?.[dia]) continue;
+        calcularEstadoStockProductos(datos, dia).filas.forEach(fila => {
+            if (fila.producidas === undefined && fila.vendidas === 0 && fila.stockReal === undefined) return;
+            const id = fila.producto.id;
+            if (!acumulado.has(id)) {
+                acumulado.set(id, { nombre: fila.producto.nombre, producidas: 0, vendidas: 0, merma: 0, diasMerma: 0, sumaPct: 0, diasPct: 0, incompleto: false });
+            }
+            const total = acumulado.get(id);
+            total.producidas += fila.producidas || 0;
+            total.vendidas += fila.vendidas;
+            if (fila.producidas === undefined || fila.merma === null) total.incompleto = true;
+            if (fila.merma) {
+                total.merma += fila.merma.uds;
+                total.diasMerma++;
+                if (fila.merma.pct !== null) {
+                    total.sumaPct += fila.merma.pct;
+                    total.diasPct++;
+                }
+            }
+        });
+    }
+    return {
+        desde,
+        hasta: desplazarFecha(desde, 6),
+        filas: Array.from(acumulado.values()).sort((a, b) => a.nombre.localeCompare(b.nombre))
+    };
 }
 
 // ============================================================
@@ -310,6 +411,8 @@ function renderizarProduccion(fechaParam) {
             const etiquetasPorPais = calcularEtiquetasPorPais(produccion.pedidos, datos.clientes);
             const estadoBolas = calcularEstadoStockBolas(datos, fecha);
             const resumenMermas = calcularResumenSemanalMermas(datos, fecha);
+            const estadoProductos = calcularEstadoStockProductos(datos, fecha);
+            const resumenProductos = calcularResumenSemanalProductos(datos, fecha);
             const hayDeficit = estadoBolas.some(f => f.deficit);
 
             const totalPedidos = produccion.pedidos.length;
@@ -441,7 +544,7 @@ function renderizarProduccion(fechaParam) {
                             <thead>
                                 <tr>
                                     <th>Producto</th>
-                                    <th>Producido</th>
+                                    <th>Unidades pedidas</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -533,6 +636,66 @@ function renderizarProduccion(fechaParam) {
             }
 
             html += `
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="vista-header" style="margin-top: 20px;">
+                        <h3>🍕 Stock de Productos Terminados</h3>
+                    </div>
+                    <p class="subtitle">Indica las unidades producidas y el recuento real; las vendidas proceden de los pedidos.
+                        ${estadoProductos.fechaOrigen
+                            ? `Stock inicial: último recuento del ${formatearFecha(estadoProductos.fechaOrigen)}; no incluye movimientos posteriores sin recuento. Los productos sin contar tienen stock inicial desconocido.`
+                            : 'Sin recuento anterior en los últimos 60 días: se supone stock inicial cero.'}
+                    </p>
+                    <div class="tabla-container">
+                        <table id="tabla-stock-productos">
+                            <thead><tr>
+                                <th>Producto</th><th>Stock inicial</th><th>Producidas</th><th>Vendidas</th>
+                                <th>Restante (Teórico)</th><th>Stock Real</th><th>Merma (uds)</th><th>Merma (%)</th>
+                            </tr></thead>
+                            <tbody>
+                                ${estadoProductos.filas.length === 0
+                                    ? '<tr><td colspan="8" class="text-center">Sin productos para este día</td></tr>'
+                                    : estadoProductos.filas.map(fila => {
+                                        const id = escaparHTML(String(fila.producto.id));
+                                        const estilo = colorMerma(fila.merma);
+                                        return `<tr>
+                                            <td><strong>${escaparHTML(fila.producto.nombre)}</strong></td>
+                                            <td>${fila.stockInicial ?? '—'}</td>
+                                            <td><input type="number" min="0" step="1" style="width: 80px;" data-producto-id="${id}" value="${fila.producidas ?? ''}" onchange="actualizarProductosProducidos('${fecha}', this.dataset.productoId, this.value)"></td>
+                                            <td>${fila.vendidas}</td>
+                                            <td>${fila.restante ?? '—'}</td>
+                                            <td><input type="number" min="0" step="1" style="width: 80px;" data-producto-id="${id}" value="${fila.stockReal ?? ''}" onchange="actualizarStockRealProducto('${fecha}', this.dataset.productoId, this.value)"></td>
+                                            <td style="${estilo}">${fila.merma ? fila.merma.uds : '—'}</td>
+                                            <td style="${estilo}">${fila.merma?.pct != null ? fila.merma.pct.toFixed(1) + '%' : '—'}</td>
+                                        </tr>`;
+                                    }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="vista-header" style="margin-top: 20px;">
+                        <h3>📉 Resumen Semanal de Mermas de Productos</h3>
+                        <span class="subtitle">${resumenProductos.desde} → ${resumenProductos.hasta}</span>
+                    </div>
+                    <p class="subtitle">* Datos incompletos: faltan unidades producidas o no se puede calcular la merma en algún día.</p>
+                    <div class="tabla-container">
+                        <table id="tabla-mermas-productos-semanal">
+                            <thead><tr><th>Producto</th><th>Producidas</th><th>Vendidas</th><th>Merma (uds)</th><th>Merma media (%)</th></tr></thead>
+                            <tbody>
+                                ${resumenProductos.filas.length === 0
+                                    ? '<tr><td colspan="5" class="text-center">Sin datos de productos esta semana</td></tr>'
+                                    : resumenProductos.filas.map(fila => {
+                                        const pct = fila.diasPct ? fila.sumaPct / fila.diasPct : null;
+                                        const estilo = colorMerma(fila.diasMerma ? { uds: fila.merma, pct } : null);
+                                        return `<tr>
+                                            <td><strong>${escaparHTML(fila.nombre)}</strong>${fila.incompleto ? ' *' : ''}</td>
+                                            <td>${fila.producidas}</td><td>${fila.vendidas}</td>
+                                            <td style="${estilo}">${fila.diasMerma ? fila.merma : '—'}</td>
+                                            <td style="${estilo}">${pct !== null ? pct.toFixed(1) + '%' : '—'}</td>
+                                        </tr>`;
+                                    }).join('')}
                             </tbody>
                         </table>
                     </div>

@@ -857,3 +857,23 @@ function guardarHorasTrabajadas(valor) {
     guardarDatos(datos);
     actualizarVistaSinReRender();
 }
+
+function calcularVentasGeneradas(datos, ventasDiarias) {
+    const total = Object.entries(ventasDiarias).reduce((suma, [nombre, cantidad]) => {
+        const producto = datos.productos.find(p => p.nombre === nombre);
+        return suma + cantidad * (producto?.precioVenta || 0);
+    }, 0);
+    return redondear2(total);
+}
+
+function calcularCosteMateriaPrima(datos, ventasDiarias) {
+    const total = Object.entries(ventasDiarias).reduce((suma, [nombre, cantidad]) => {
+        const producto = datos.productos.find(p => p.nombre === nombre);
+        return suma + cantidad * (producto?.precioCosto || 0);
+    }, 0);
+    return redondear2(total);
+}
+
+function calcularMargen(ventas, coste) {
+    return ventas > 0 ? redondear2((ventas - coste) / ventas * 100) : 0;
+}

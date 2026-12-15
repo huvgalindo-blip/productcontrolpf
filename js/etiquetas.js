@@ -7,7 +7,7 @@
 const CLAVE_HISTORIAL_ETIQUETAS = 'historialEtiquetas';
 const MAX_HISTORIAL_ETIQUETAS = 50;
 const FORMATOS_ETIQUETA = {
-    vertical: { ancho: 68, alto: 80, etiqueta: '🖨️ Vertical (68 × 80 mm)' }
+    vertical: { ancho: 80, alto: 68, etiqueta: '🖨️ Apaisada (80 × 68 mm)' }
 };
 
 const FORMATO_DEFECTO = 'vertical';
@@ -253,45 +253,60 @@ function renderizarVistaPreviaEtiqueta(datos) {
     const producto = productos.find(p => p.id === e.productoId);
     if (!producto) return `<div style="width: 340px; height: 280px; border: 1px dashed #ccc; display: flex; align-items: center; justify-content: center; color: #999; text-align: center;">Selecciona un producto</div>`;
 
+    const dim = FORMATOS_ETIQUETA[FORMATO_DEFECTO];
+    const escala = Math.min(360 / dim.ancho, 360 / dim.alto);
+    const escalaCSS = escala * 25.4 / 96;
     const documento = `<!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><style>${estilosEtiqueta()}</style></head><body>${renderizarEtiquetaParaImpresion(e, producto)}</body></html>`;
     return `
-        <iframe title="Vista previa de la etiqueta" style="display:block; width:68mm; height:80mm; max-width:100%; border:1px dashed #999; box-sizing:content-box;"
-            srcdoc="${escaparHTML(documento)}" onload="comprobarVistaPreviaEtiqueta(this)"></iframe>
-        <p class="aviso-etiqueta" role="alert" style="display:none; color:#b00020; margin-top:8px;">El contenido no cabe en la etiqueta de 68 × 80 mm. Acorta los textos antes de imprimir.</p>
+        <div style="width:${dim.ancho * escala}px; height:${dim.alto * escala}px; max-width:100%; overflow:auto;">
+            <iframe title="Vista previa de la etiqueta" style="display:block; width:${dim.ancho}mm; height:${dim.alto}mm; border:0; transform:scale(${escalaCSS}); transform-origin:top left;"
+                srcdoc="${escaparHTML(documento)}" onload="comprobarVistaPreviaEtiqueta(this)"></iframe>
+        </div>
+        <p class="aviso-etiqueta" role="alert" style="display:none; color:#b00020; margin-top:8px;">El contenido no cabe en la etiqueta de 80 × 68 mm. Acorta los textos antes de imprimir.</p>
     `;
 }
 
 function etiquetaCabe(documento) {
-    const contenido = documento.querySelector('.contenido-etiqueta');
-    return !!contenido && contenido.scrollHeight <= contenido.clientHeight && contenido.scrollWidth <= contenido.clientWidth;
+    const etiquetas = documento.querySelectorAll('.contenido-etiqueta');
+    return etiquetas.length > 0 && Array.from(etiquetas).every(contenido =>
+        [contenido, ...contenido.querySelectorAll('*')].every(elemento =>
+            elemento.scrollHeight <= elemento.clientHeight && elemento.scrollWidth <= elemento.clientWidth
+        )
+    );
 }
 
 function comprobarVistaPreviaEtiqueta(iframe) {
-    const aviso = iframe.nextElementSibling;
+    const aviso = iframe.parentElement.nextElementSibling;
     if (aviso) aviso.style.display = etiquetaCabe(iframe.contentDocument) ? 'none' : 'block';
 }
 
 function estilosEtiqueta() {
+    const dim = FORMATOS_ETIQUETA[FORMATO_DEFECTO];
     return `
+        @page { size: ${dim.ancho}mm ${dim.alto}mm; margin: 0; }
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 68mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
-        .etiqueta { width: 68mm; height: 80mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        html, body { margin: 0; padding: 0; width: ${dim.ancho}mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        .etiqueta { width: ${dim.ancho}mm; height: ${dim.alto}mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .etiqueta:last-child { break-after: auto; page-break-after: auto; }
-        .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 5pt; line-height: 1.12; overflow-wrap: anywhere; }
+        .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 6pt; line-height: 1.08; overflow-wrap: anywhere; }
         .contenido-etiqueta > * { flex-shrink: 0; }
         .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1mm; border-bottom: 0.4pt solid #000; padding-bottom: 0.5mm; }
-        .logo { width: 25mm; height: 6mm; flex: none; }
-        .operador { text-align: right; font-size: 5pt; line-height: 1.1; }
-        .operador small { display: block; font-size: 4.5pt; }
-        .lote { text-align: center; font-size: 6pt; font-weight: bold; background: #000; color: #fff; padding: 0.5mm; margin-top: 0.5mm; }
-        .nombre-producto { font-weight: bold; text-align: center; font-size: 7pt; line-height: 1.1; margin-top: 0.5mm; }
+        .logo { width: 22mm; height: 5mm; flex: none; }
+        .operador { text-align: right; font-size: 6.5pt; line-height: 1.05; }
+        .operador small { display: block; font-size: 6.5pt; }
+        .lote { text-align: center; font-size: 8pt; font-weight: bold; background: #000; color: #fff; padding: 0.4mm; margin-top: 0.5mm; }
+        .nombre-producto { font-weight: bold; text-align: center; font-size: 10pt; line-height: 1.05; margin-top: 0.5mm; }
+        .fechas { display: flex; justify-content: space-between; gap: 1mm; font-size: 6.5pt; }
+        .columnas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1mm; }
+        .titulo-seccion { font-size: 6.5pt; font-weight: bold; }
         .fechas, .seccion, .alergenos { margin-top: 0.5mm; }
         .alergenos { border: 0.4pt solid #000; padding: 0.5mm; }
-        .tabla-nut { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 4.5pt; line-height: 1.1; margin-top: 0.5mm; }
+        .instrucciones { font-size: 5.5pt; }
+        .tabla-nut { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 6pt; line-height: 1.05; margin-top: 0.5mm; }
         .tabla-nut th, .tabla-nut td { border: 0.3pt solid #000; padding: 0.2mm 0.5mm; }
         .tabla-nut th { text-align: left; background: #000; color: #fff; }
         .tabla-nut th:last-child, .tabla-nut td:last-child { text-align: right; }
-        .pie { font-size: 4.5pt; text-align: center; border-top: 0.3pt solid #000; padding-top: 0.5mm; margin-top: auto; }
+        .pie { font-size: 5.5pt; text-align: center; border-top: 0.3pt solid #000; padding-top: 0.5mm; margin-top: auto; }
     `;
 }
 
@@ -391,7 +406,6 @@ function imprimirEtiquetaDirecto() {
         ventana.document.write(`
             <!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><title>Imprimir</title>
             <style>
-                @page { size: 68mm 80mm; margin: 0; }
                 ${estilosEtiqueta()}
             </style></head><body>
                 ${Array(e.copias).fill(etiquetaHTML).join('')}
@@ -401,7 +415,7 @@ function imprimirEtiquetaDirecto() {
             try {
                 if (!etiquetaCabe(ventana.document)) {
                     ventana.close();
-                    mostrarNotificacion('⚠️ El contenido no cabe en la etiqueta de 68 × 80 mm. Acorta los textos antes de imprimir.', 'warning');
+                    mostrarNotificacion('⚠️ El contenido no cabe en la etiqueta de 80 × 68 mm. Acorta los textos antes de imprimir.', 'warning');
                     return;
                 }
                 añadirAlHistorialEtiquetas(datos, {
@@ -447,14 +461,18 @@ function renderizarEtiquetaParaImpresion(e, producto) {
             </div>
             <div class="lote">LOTE: ${escaparHTML(e.lote)}</div>
             <div class="nombre-producto">${escaparHTML(producto.nombre.toUpperCase())}</div>
-            <div class="fechas"><strong>${t.fechaElaboracion}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaProduccion))}<br><strong>${t.consumoPreferente}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaCaducidad))}</div>
-            <div class="seccion"><strong>${t.ingredientes}:</strong> ${resaltarIngredientes(ing)}</div>
-            <div class="alergenos"><strong>${t.alergenos}:</strong> ${escaparHTML(aler)}</div>
-            <div class="seccion"><strong>${t.infoNutricional}</strong> <em>(${t.valorMedio})</em>
-                <table class="tabla-nut"><thead><tr><th>${t.colNutriente}</th><th>${t.colValor}</th></tr></thead><tbody>${filasNut.map(([k, v]) => `<tr><td>${k}</td><td>${escaparHTML(v)}</td></tr>`).join('')}</tbody></table>
+            <div class="fechas"><span><strong>${t.fechaElaboracion}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaProduccion))}</span><span><strong>${t.consumoPreferente}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaCaducidad))}</span></div>
+            <div class="columnas">
+                <div>
+                    <div class="seccion"><strong class="titulo-seccion">${t.ingredientes}:</strong> ${resaltarIngredientes(ing)}</div>
+                    <div class="alergenos"><strong class="titulo-seccion">${t.alergenos}:</strong> ${escaparHTML(aler)}</div>
+                    <div class="seccion instrucciones"><strong class="titulo-seccion">${t.conservacion}:</strong> ${TEXTOS_CONSERVACION[idioma]}</div>
+                    <div class="seccion instrucciones"><strong class="titulo-seccion">${t.elaboracion}:</strong> ${TEXTOS_ELABORACION[idioma]}</div>
+                </div>
+                <div class="seccion"><strong class="titulo-seccion">${t.infoNutricional}</strong> <em>(${t.valorMedio})</em>
+                    <table class="tabla-nut"><thead><tr><th>${t.colNutriente}</th><th>${t.colValor}</th></tr></thead><tbody>${filasNut.map(([k, v]) => `<tr><td>${k}</td><td>${escaparHTML(v)}</td></tr>`).join('')}</tbody></table>
+                </div>
             </div>
-            <div class="seccion"><strong>${t.conservacion}:</strong> ${TEXTOS_CONSERVACION[idioma]}</div>
-            <div class="seccion"><strong>${t.elaboracion}:</strong> ${TEXTOS_ELABORACION[idioma]}</div>
             <div class="pie">${DATOS_OPERADOR.direccion} · ${DATOS_OPERADOR.paisOrigen}</div>
           </div>
         </div>

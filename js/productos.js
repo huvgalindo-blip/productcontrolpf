@@ -13,6 +13,7 @@ function crearProductoVacio() {
         activo: true,
         tipoBola: null,
         unidadesPorCaja: 10,
+        unidadesPorPaquete: 1,
         pesoNeto: "",
         formato: "",
         ingredientesES: "",
@@ -29,7 +30,13 @@ function crearProductoVacio() {
 
 function asegurarEstructuraProducto(producto) {
     const plantilla = crearProductoVacio();
-    return Object.assign({}, plantilla, producto);
+    const resultado = Object.assign({}, plantilla, producto);
+    resultado.unidadesPorPaquete = obtenerUnidadesPorPaquete(resultado);
+    return resultado;
+}
+
+function obtenerUnidadesPorPaquete(producto) {
+    return Math.max(1, parseInt(producto?.unidadesPorPaquete, 10) || 1);
 }
 
 // COMPROBACIÓN A PRUEBA DE BALAS: Si datos.productos no es un array, devuelve un array vacío
@@ -125,6 +132,10 @@ function renderizarProductos() {
                         <label for="producto-unidadesPorCaja">Uds. por caja *</label>
                         <input type="number" step="1" min="1" id="producto-unidadesPorCaja" placeholder="Ej: 10" required>
                     </div>
+                    <div class="form-group">
+                        <label for="producto-unidadesPorPaquete">Unidades por paquete (etiqueta)</label>
+                        <input type="number" step="1" min="1" id="producto-unidadesPorPaquete" value="1" placeholder="Ej: 5">
+                    </div>
                 </div>
                 <input type="hidden" id="producto-editando-id">
                 <div class="flex gap-10">
@@ -216,6 +227,7 @@ function mostrarFormularioProducto() {
     document.getElementById('producto-precioCosto').value = '';
     document.getElementById('producto-precioVenta').value = '';
     document.getElementById('producto-unidadesPorCaja').value = '10';
+    document.getElementById('producto-unidadesPorPaquete').value = '1';
     document.getElementById('producto-editando-id').value = '';
     document.getElementById('producto-nombre').focus();
 }
@@ -231,6 +243,9 @@ function guardarProducto() {
     const precioCosto = aDecimal(document.getElementById('producto-precioCosto').value);
     const precioVenta = aDecimal(document.getElementById('producto-precioVenta').value);
     const unidadesPorCaja = parseInt(document.getElementById('producto-unidadesPorCaja').value) || 10;
+    const unidadesPorPaquete = obtenerUnidadesPorPaquete({
+        unidadesPorPaquete: document.getElementById('producto-unidadesPorPaquete').value
+    });
     const editandoId = document.getElementById('producto-editando-id').value;
 
     if (!nombre) {
@@ -262,6 +277,7 @@ function guardarProducto() {
             producto.precioCosto = precioCosto;
             producto.precioVenta = precioVenta;
             producto.unidadesPorCaja = unidadesPorCaja;
+            producto.unidadesPorPaquete = unidadesPorPaquete;
             guardarDatos(datos);
             mostrarNotificacion('✅ Producto actualizado correctamente', 'success');
         }
@@ -278,6 +294,7 @@ function guardarProducto() {
             precioCosto,
             precioVenta,
             unidadesPorCaja,
+            unidadesPorPaquete,
             activo: true
         });
         datos.productos.push(nuevoProducto);
@@ -304,6 +321,7 @@ function editarProducto(id) {
     document.getElementById('producto-precioCosto').value = producto.precioCosto;
     document.getElementById('producto-precioVenta').value = producto.precioVenta;
     document.getElementById('producto-unidadesPorCaja').value = producto.unidadesPorCaja || 10;
+    document.getElementById('producto-unidadesPorPaquete').value = obtenerUnidadesPorPaquete(producto);
     document.getElementById('producto-editando-id').value = producto.id;
     document.getElementById('producto-nombre').focus();
 }

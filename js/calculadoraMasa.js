@@ -117,13 +117,33 @@ function migrarBigaSiNecesario(receta) {
 // 3. PERSISTENCIA DE RECETAS
 // ============================================================
 
+function esRecetaDisponible(recetas, id) {
+    if (typeof id !== 'string' || !id || !Object.prototype.hasOwnProperty.call(recetas, id)) return false;
+    const receta = recetas[id];
+    return receta !== null && typeof receta === 'object' && !Array.isArray(receta) &&
+        receta.id === id && typeof receta.nombre === 'string' &&
+        Array.isArray(receta.harinas) && receta.harinas.every(h => h && typeof h === 'object') &&
+        Array.isArray(receta.ingredientes) && receta.ingredientes.every(i => i && typeof i.nombre === 'string') &&
+        (!Array.isArray(receta.biga) || receta.biga.every(i => i && typeof i.nombre === 'string'));
+}
+
+function agregarRecetaPredeterminada(recetas, receta) {
+    const idBase = receta.id;
+    let numero = 2;
+    while (Object.prototype.hasOwnProperty.call(recetas, receta.id)) {
+        receta.id = `${idBase}-${numero++}`;
+    }
+    recetas[receta.id] = receta;
+    return receta.id;
+}
+
 function obtenerRecetasMasa(datos) {
-    if (!datos.recetasMasa || typeof datos.recetasMasa !== 'object') {
+    if (!datos.recetasMasa || typeof datos.recetasMasa !== 'object' || Array.isArray(datos.recetasMasa)) {
         datos.recetasMasa = {};
-        const verano = crearRecetaPorDefecto();
-        const invierno = crearRecetaInvierno();
-        datos.recetasMasa[verano.id] = verano;
-        datos.recetasMasa[invierno.id] = invierno;
+    }
+    if (!Object.keys(datos.recetasMasa).some(id => esRecetaDisponible(datos.recetasMasa, id))) {
+        agregarRecetaPredeterminada(datos.recetasMasa, crearRecetaPorDefecto());
+        agregarRecetaPredeterminada(datos.recetasMasa, crearRecetaInvierno());
         guardarDatos(datos);
     }
     return datos.recetasMasa;
@@ -134,19 +154,18 @@ function obtenerRecetasMasa(datos) {
  * Si no existe, inicializa con la receta activa (o la primera).
  */
 function obtenerPestanasAbiertas(datos) {
-    if (!Array.isArray(datos[CLAVE_PESTANAS])) {
-        const activa = datos[CLAVE_RECETA_ACTIVA];
-        datos[CLAVE_PESTANAS] = activa ? [activa] : [];
-        guardarDatos(datos);
+    const recetas = obtenerRecetasMasa(datos);
+    const originales = datos[CLAVE_PESTANAS];
+    const pestanas = (Array.isArray(originales) ? originales : [datos[CLAVE_RECETA_ACTIVA]])
+        .filter(id => esRecetaDisponible(recetas, id));
+
+    if (pestanas.length === 0) {
+        pestanas.push(Object.keys(recetas).find(id => esRecetaDisponible(recetas, id)));
     }
-    // Limpiar pestañas que apunten a recetas inexistentes
-    datos[CLAVE_PESTANAS] = datos[CLAVE_PESTANAS].filter(id =>
-        datos.recetasMasa[id]
-    );
-    // Si no queda ninguna, coger la primera
-    if (datos[CLAVE_PESTANAS].length === 0) {
-        const primera = Object.keys(datos.recetasMasa)[0];
-        if (primera) datos[CLAVE_PESTANAS] = [primera];
+    if (!Array.isArray(originales) || originales.length !== pestanas.length ||
+        originales.some((id, i) => id !== pestanas[i])) {
+        datos[CLAVE_PESTANAS] = pestanas;
+        guardarDatos(datos);
     }
     return datos[CLAVE_PESTANAS];
 }
@@ -157,14 +176,39 @@ function obtenerRecetaActiva() {
     const pestanas = obtenerPestanasAbiertas(datos);
 
     let idActiva = datos[CLAVE_RECETA_ACTIVA];
-    if (!idActiva || !recetas[idActiva]) {
-        idActiva = pestanas[0] || Object.keys(recetas)[0];
+    if (!esRecetaDisponible(recetas, idActiva)) {
+        idActiva = pestanas[0] || Object.keys(recetas).find(id => esRecetaDisponible(recetas, id));
+        if (!idActiva) {
+            idActiva = agregarRecetaPredeterminada(recetas, crearRecetaPorDefecto());
+            datos[CLAVE_PESTANAS] = [idActiva];
+        }
+        datos[CLAVE_RECETA_ACTIVA] = idActiva;
+        guardarDatos(datos);
     }
 
     let receta = JSON.parse(JSON.stringify(recetas[idActiva]));
     receta = migrarBigaSiNecesario(receta);
 
     return { datos, receta, idActiva };
+}
+
+function inicializarRecetasCalculadora() {
+    try {
+        const datos = cargarDatos();
+        if (!datos.recetasMasa || typeof datos.recetasMasa !== 'object' || Array.isArray(datos.recetasMasa)) {
+            datos.recetasMasa = {};
+        }
+        const recetas = datos.recetasMasa;
+        const id = agregarRecetaPredeterminada(recetas, crearRecetaPorDefecto());
+        agregarRecetaPredeterminada(recetas, crearRecetaInvierno());
+        datos[CLAVE_RECETA_ACTIVA] = id;
+        datos[CLAVE_PESTANAS] = [id];
+        guardarDatos(datos);
+        renderizarCalculadoraMasa();
+    } catch (error) {
+        console.error('❌ Error al inicializar recetas:', error);
+        mostrarNotificacion('No se pudieron inicializar las recetas. Revisa el almacenamiento y vuelve a intentarlo.', 'error');
+    }
 }
 
 function persistirRecetaActiva(datos, receta) {
@@ -255,7 +299,22 @@ function renderizarCalculadoraMasa() {
 
     setTimeout(() => {
         try {
-            const { datos, receta, idActiva } = obtenerRecetaActiva();
+            let datos, receta, idActiva;
+            try {
+                ({ datos, receta, idActiva } = obtenerRecetaActiva());
+            } catch (error) {
+                console.error('❌ Error al obtener la receta activa:', error);
+                container.innerHTML = `
+                    <div class="vista active">
+                        <div class="vista-error">
+                            <h3>No se pudo cargar la receta activa</h3>
+                            <p>Puedes inicializar recetas predeterminadas sin borrar las recetas existentes.</p>
+                            <button class="btn btn-primary" onclick="inicializarRecetasCalculadora()">Inicializar recetas</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
             recetaEnEdicion = receta;
 
             const calculo = calcularReceta(receta);
@@ -540,6 +599,7 @@ function renderizarCalculadoraMasa() {
                         <h3>❌ Error al cargar la calculadora</h3>
                         <p>${escaparHTML(error.message)}</p>
                         <button class="btn btn-primary" onclick="renderizarCalculadoraMasa()">🔄 Reintentar</button>
+                        <button class="btn btn-secondary" onclick="inicializarRecetasCalculadora()">Inicializar recetas</button>
                     </div>
                 </div>
             `;
@@ -557,7 +617,7 @@ function renderizarCalculadoraMasa() {
 function cambiarPestanaMasa(idReceta) {
     const datos = cargarDatos();
     const recetas = obtenerRecetasMasa(datos);
-    if (!recetas[idReceta]) {
+    if (!esRecetaDisponible(recetas, idReceta)) {
         mostrarNotificacion('⚠️ Receta no encontrada', 'warning');
         return;
     }
@@ -610,7 +670,7 @@ function abrirMenuAnadirPestana() {
 
     // Recetas no abiertas en pestaña
     const idsCerradas = Object.keys(recetas).filter(id =>
-        !pestanas.includes(id)
+        esRecetaDisponible(recetas, id) && !pestanas.includes(id)
     );
 
     let msg = '➕ Añadir pestaña:\n\n';
@@ -795,7 +855,7 @@ function guardarRecetaActual() {
 function abrirModalRecetas() {
     const datos = cargarDatos();
     const recetas = obtenerRecetasMasa(datos);
-    const ids = Object.keys(recetas);
+    const ids = Object.keys(recetas).filter(id => esRecetaDisponible(recetas, id));
     const pestanas = obtenerPestanasAbiertas(datos);
 
     let msg = '📂 Gestión de recetas:\n\n';
@@ -855,7 +915,9 @@ function duplicarRecetaActual() {
     // Nombre automático
     const nombreBase = recetaEnEdicion.nombre.replace(/\s*\(copia( \d+)?\)$/, '');
     const recetas = obtenerRecetasMasa(datos);
-    const nombresExistentes = Object.values(recetas).map(r => r.nombre);
+    const nombresExistentes = Object.keys(recetas)
+        .filter(id => esRecetaDisponible(recetas, id))
+        .map(id => recetas[id].nombre);
     
     let nuevoNombre = `${nombreBase} (copia)`;
     let contador = 2;

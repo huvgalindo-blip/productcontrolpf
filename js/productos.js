@@ -350,102 +350,102 @@ function reactivarProducto(id) {
 // FICHA TÉCNICA
 function editarFichaTecnicaProducto(id) {
     const datos = cargarDatos();
-    const producto = datos.productos.find(p => p.id === id);
+    const producto = (datos.productos || []).find(p => p.id === id);
     if (!producto) {
         mostrarNotificacion('❌ Producto no encontrado', 'error');
         return;
     }
 
-    const defecto = {
-        pesoNeto: '',
-        formato: '',
-        ingredientesES: '**Harina de trigo (gluten)**, agua, sal, levadura, aceite de oliva.',
-        ingredientesPT: '**Farinha de trigo (glúten)**, água, sal, fermento, azeite de oliva.',
-        ingredientesFR: '**Farine de blé (gluten)**, eau, sel, levure, huile d\'olive.',
-        ingredientesEN: '**Wheat flour (gluten)**, water, salt, yeast, olive oil.',
-        alergenosES: 'SOJA Y MOSTARDA.',
-        alergenosPT: 'SOJA E MOSTARDA.',
-        alergenosFR: 'SOJA ET MOUTARDE.',
-        alergenosEN: 'SOY AND MUSTARD.',
-        nutricional: {
-            energiaKJ: 1160, energiaKcal: 274, grasas: 4.3, grasasSaturadas: 1.2,
-            hidratos: 50, azucares: 0.5, proteinas: 8.6, sal: 1.5
+    const defecto = fichaTecnicaPorDefecto();
+    const fichaExistente = !!producto.nutricional;
+    const valor = campo => fichaExistente ? (producto[campo] ?? defecto[campo]) : (producto[campo] || defecto[campo]);
+    const nutricional = fichaExistente ? producto.nutricional : defecto.nutricional;
+    const idiomas = ['ES', 'PT', 'FR', 'EN'];
+    const nutrientes = [
+        ['energiaKJ', 'Energía (kJ)'], ['energiaKcal', 'Energía (kcal)'],
+        ['grasas', 'Grasas (g)'], ['grasasSaturadas', 'Grasas saturadas (g)'],
+        ['hidratos', 'Hidratos (g)'], ['azucares', 'Azúcares (g)'],
+        ['proteinas', 'Proteínas (g)'], ['sal', 'Sal (g)']
+    ];
+    const estiloTextarea = 'width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; resize: vertical; font: inherit;';
+    const camposIdioma = (prefijo, titulo) => `
+        <h4 style="margin: 15px 0 10px; color: var(--secondary);">${titulo}</h4>
+        <div class="form-row">${idiomas.map(idioma => {
+            const campo = prefijo + idioma;
+            return `<div class="form-group"><label for="ficha-${campo}">${idioma}</label><textarea id="ficha-${campo}" rows="3" style="${estiloTextarea}">${escaparHTML(valor(campo))}</textarea></div>`;
+        }).join('')}</div>`;
+
+    cerrarModalFichaTecnica();
+    const div = document.createElement('div');
+    div.innerHTML = `
+        <div id="modal-ficha-tecnica" role="dialog" aria-modal="true" aria-labelledby="ficha-titulo" style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;">
+            <div style="background: white; padding: 25px; border-radius: 10px; max-width: 900px; width: 100%; max-height: 90vh; overflow-y: auto; box-sizing: border-box; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+                <h3 id="ficha-titulo" style="margin: 0 0 15px; color: var(--secondary);">📋 Ficha técnica: ${escaparHTML(producto.nombre)}</h3>
+                ${!fichaExistente ? '<p style="background: #FFF3E0; padding: 10px; border-radius: 4px;">⚠️ Se muestran valores predeterminados. Revísalos y adáptalos a este producto antes de guardar.</p>' : ''}
+                <form id="form-ficha-tecnica" novalidate>
+                    <div class="form-row">
+                        <div class="form-group"><label for="ficha-pesoNeto">Peso neto</label><input id="ficha-pesoNeto" type="text" value="${escaparHTML(valor('pesoNeto'))}"></div>
+                        <div class="form-group"><label for="ficha-formato">Formato</label><input id="ficha-formato" type="text" value="${escaparHTML(valor('formato'))}"></div>
+                    </div>
+                    ${camposIdioma('ingredientes', '🥣 Ingredientes')}
+                    ${camposIdioma('alergenos', '⚠️ Alérgenos')}
+                    <h4 style="margin: 15px 0 10px; color: var(--secondary);">📊 Valores nutricionales por 100 g</h4>
+                    <div class="form-row">${nutrientes.map(([campo, etiqueta]) => `
+                        <div class="form-group"><label for="ficha-${campo}">${etiqueta} *</label><input id="ficha-${campo}" type="text" inputmode="decimal" value="${escaparHTML(String(nutricional[campo] ?? ''))}" required></div>
+                    `).join('')}</div>
+                    <div class="flex gap-10" style="margin-top: 20px; justify-content: flex-end; flex-wrap: wrap;">
+                        <button class="btn btn-secondary" type="button" onclick="cerrarModalFichaTecnica()">❌ Cancelar</button>
+                        <button class="btn btn-primary" type="submit">💾 Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>`;
+    document.body.appendChild(div.firstElementChild);
+    document.getElementById('form-ficha-tecnica').addEventListener('submit', event => {
+        event.preventDefault();
+        guardarFichaTecnicaProducto(id, nutrientes);
+    });
+    document.getElementById('ficha-pesoNeto').focus();
+}
+
+function cerrarModalFichaTecnica() {
+    document.getElementById('modal-ficha-tecnica')?.remove();
+}
+
+async function guardarFichaTecnicaProducto(id, nutrientes) {
+    const nutricional = {};
+    for (const [campo, etiqueta] of nutrientes) {
+        const input = document.getElementById(`ficha-${campo}`);
+        const texto = input.value.trim();
+        const numero = Number(texto.replace(',', '.'));
+        if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(texto) || !Number.isFinite(numero)) {
+            mostrarNotificacion(`❌ ${etiqueta}: introduce un número válido mayor o igual que 0`, 'error');
+            input.focus();
+            return;
         }
-    };
+        nutricional[campo] = numero;
+    }
 
-    const ficha = {
-        pesoNeto: producto.pesoNeto || defecto.pesoNeto,
-        formato: producto.formato || defecto.formato,
-        ingredientesES: producto.ingredientesES || defecto.ingredientesES,
-        ingredientesPT: producto.ingredientesPT || defecto.ingredientesPT,
-        ingredientesFR: producto.ingredientesFR || defecto.ingredientesFR,
-        ingredientesEN: producto.ingredientesEN || defecto.ingredientesEN,
-        alergenosES: producto.alergenosES || defecto.alergenosES,
-        alergenosPT: producto.alergenosPT || defecto.alergenosPT,
-        alergenosFR: producto.alergenosFR || defecto.alergenosFR,
-        alergenosEN: producto.alergenosEN || defecto.alergenosEN,
-        nutricional: producto.nutricional || { ...defecto.nutricional }
-    };
+    const datos = cargarDatos();
+    const producto = (datos.productos || []).find(p => p.id === id);
+    if (!producto) {
+        mostrarNotificacion('❌ Producto no encontrado', 'error');
+        return;
+    }
+    const campos = ['pesoNeto', 'formato', ...['ingredientes', 'alergenos'].flatMap(prefijo => ['ES', 'PT', 'FR', 'EN'].map(idioma => prefijo + idioma))];
+    campos.forEach(campo => { producto[campo] = document.getElementById(`ficha-${campo}`).value.trim(); });
+    producto.nutricional = { ...producto.nutricional, ...nutricional };
 
-    const pesoNeto = prompt('📦 Peso neto:', ficha.pesoNeto);
-    if (pesoNeto === null) return;
-    const formato = prompt('📐 Formato:', ficha.formato);
-    if (formato === null) return;
-    const ingES = prompt('🥣 Ingredientes (ES):', ficha.ingredientesES);
-    if (ingES === null) return;
-    const ingPT = prompt('🥣 Ingredientes (PT):', ficha.ingredientesPT);
-    if (ingPT === null) return;
-    const ingFR = prompt('🥣 Ingredientes (FR):', ficha.ingredientesFR);
-    if (ingFR === null) return;
-    const ingEN = prompt('🥣 Ingredientes (EN):', ficha.ingredientesEN);
-    if (ingEN === null) return;
-    const alES = prompt('⚠️ Alérgenos (ES):', ficha.alergenosES);
-    if (alES === null) return;
-    const alPT = prompt('⚠️ Alérgenos (PT):', ficha.alergenosPT);
-    if (alPT === null) return;
-    const alFR = prompt('⚠️ Alérgenos (FR):', ficha.alergenosFR);
-    if (alFR === null) return;
-    const alEN = prompt('⚠️ Alérgenos (EN):', ficha.alergenosEN);
-    if (alEN === null) return;
-    const kj = prompt('🔥 Energía (KJ):', ficha.nutricional.energiaKJ);
-    if (kj === null) return;
-    const kcal = prompt('🔥 Energía (kcal):', ficha.nutricional.energiaKcal);
-    if (kcal === null) return;
-    const gr = prompt('🧈 Grasas (g):', ficha.nutricional.grasas);
-    if (gr === null) return;
-    const grSat = prompt('🧈 Grasas saturadas (g):', ficha.nutricional.grasasSaturadas);
-    if (grSat === null) return;
-    const hid = prompt('🍞 Hidratos (g):', ficha.nutricional.hidratos);
-    if (hid === null) return;
-    const azu = prompt('🍯 Azúcares (g):', ficha.nutricional.azucares);
-    if (azu === null) return;
-    const prot = prompt('💪 Proteínas (g):', ficha.nutricional.proteinas);
-    if (prot === null) return;
-    const sal = prompt('🧂 Sal (g):', ficha.nutricional.sal);
-    if (sal === null) return;
-
-    producto.pesoNeto = pesoNeto.trim();
-    producto.formato = formato.trim();
-    producto.ingredientesES = ingES.trim();
-    producto.ingredientesPT = ingPT.trim();
-    producto.ingredientesFR = ingFR.trim();
-    producto.ingredientesEN = ingEN.trim();
-    producto.alergenosES = alES.trim();
-    producto.alergenosPT = alPT.trim();
-    producto.alergenosFR = alFR.trim();
-    producto.alergenosEN = alEN.trim();
-    producto.nutricional = {
-        energiaKJ: parseFloat(kj) || 0,
-        energiaKcal: parseFloat(kcal) || 0,
-        grasas: parseFloat(gr) || 0,
-        grasasSaturadas: parseFloat(grSat) || 0,
-        hidratos: parseFloat(hid) || 0,
-        azucares: parseFloat(azu) || 0,
-        proteinas: parseFloat(prot) || 0,
-        sal: parseFloat(sal) || 0
-    };
-
-    guardarDatos(datos);
-    mostrarNotificacion(`✅ Ficha técnica actualizada`, 'success');
-    renderizarProductos();
+    const boton = document.querySelector('#form-ficha-tecnica button[type="submit"]');
+    boton.disabled = true;
+    try {
+        await guardarDatos(datos);
+        cerrarModalFichaTecnica();
+        renderizarProductos();
+        mostrarNotificacion('✅ Ficha técnica actualizada', 'success');
+    } catch (error) {
+        console.error('Error al guardar la ficha técnica:', error);
+        mostrarNotificacion('❌ No se pudo guardar la ficha técnica', 'error');
+        boton.disabled = false;
+    }
 }

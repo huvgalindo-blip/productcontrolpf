@@ -58,13 +58,14 @@ function fichaTecnicaPorDefecto() {
 
 function asegurarFichaTecnicaProducto(producto) {
     const defecto = fichaTecnicaPorDefecto();
+    const valor = campo => producto.nutricional ? (producto[campo] ?? defecto[campo]) : (producto[campo] || defecto[campo]);
     return {
         ...producto,
-        pesoNeto: producto.pesoNeto || defecto.pesoNeto, formato: producto.formato || defecto.formato,
-        ingredientesES: producto.ingredientesES || defecto.ingredientesES, ingredientesPT: producto.ingredientesPT || defecto.ingredientesPT,
-        ingredientesFR: producto.ingredientesFR || defecto.ingredientesFR, ingredientesEN: producto.ingredientesEN || defecto.ingredientesEN,
-        alergenosES: producto.alergenosES || defecto.alergenosES, alergenosPT: producto.alergenosPT || defecto.alergenosPT,
-        alergenosFR: producto.alergenosFR || defecto.alergenosFR, alergenosEN: producto.alergenosEN || defecto.alergenosEN,
+        pesoNeto: valor('pesoNeto'), formato: valor('formato'),
+        ingredientesES: valor('ingredientesES'), ingredientesPT: valor('ingredientesPT'),
+        ingredientesFR: valor('ingredientesFR'), ingredientesEN: valor('ingredientesEN'),
+        alergenosES: valor('alergenosES'), alergenosPT: valor('alergenosPT'),
+        alergenosFR: valor('alergenosFR'), alergenosEN: valor('alergenosEN'),
         nutricional: producto.nutricional || { ...defecto.nutricional }
     };
 }
@@ -426,8 +427,8 @@ function imprimirEtiquetaDirecto() {
 
 function renderizarEtiquetaParaImpresion(e, producto) {
     const idioma = e.idioma, t = TEXTOS_I18N[idioma];
-    const ing = producto[`ingredientes${idioma.toUpperCase()}`] || producto.ingredientesES;
-    const aler = producto[`alergenos${idioma.toUpperCase()}`] || producto.alergenosES;
+    const ing = producto[`ingredientes${idioma.toUpperCase()}`] ?? producto.ingredientesES;
+    const aler = producto[`alergenos${idioma.toUpperCase()}`] ?? producto.alergenosES;
     const nut = producto.nutricional;
 
     const filasNut = [

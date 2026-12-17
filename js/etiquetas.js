@@ -6,12 +6,13 @@
 
 const CLAVE_HISTORIAL_ETIQUETAS = 'historialEtiquetas';
 const MAX_HISTORIAL_ETIQUETAS = 50;
+// La clave se conserva para el historial de etiquetas existente.
 const FORMATOS_ETIQUETA = {
-    vertical: { ancho: 68, alto: 80, etiqueta: '🖨️ Vertical (68 × 80 mm)' }
+    vertical: { ancho: 80, alto: 68, etiqueta: '🖨️ Horizontal (80 × 68 mm)' }
 };
 
 const FORMATO_DEFECTO = 'vertical';
-const MARGEN_TOTAL_MM = 2;
+const MARGEN_TOTAL_MM = 1.5;
 
 const DATOS_OPERADOR = {
     razonSocial: 'Hermanos Viudes S.L.',
@@ -256,9 +257,11 @@ function renderizarVistaPreviaEtiqueta(datos) {
 
     const documento = `<!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><style>${estilosEtiqueta()}</style></head><body>${renderizarEtiquetaParaImpresion(e, producto)}</body></html>`;
     return `
-        <iframe title="Vista previa de la etiqueta" style="display:block; width:68mm; height:80mm; max-width:100%; border:1px dashed #999; box-sizing:content-box;"
-            srcdoc="${escaparHTML(documento)}" onload="comprobarVistaPreviaEtiqueta(this)"></iframe>
-        <p class="aviso-etiqueta" role="alert" style="display:none; color:#b00020; margin-top:8px;">El contenido no cabe en la etiqueta de 68 × 80 mm. Acorta los textos antes de imprimir.</p>
+        <div style="max-width:100%; overflow-x:auto;">
+            <iframe title="Vista previa de la etiqueta" style="display:block; width:80mm; height:68mm; border:1px dashed #999; box-sizing:content-box;"
+                srcdoc="${escaparHTML(documento)}" onload="comprobarVistaPreviaEtiqueta(this)"></iframe>
+        </div>
+        <p class="aviso-etiqueta" role="alert" style="display:none; color:#b00020; margin-top:8px;">El contenido no cabe en la etiqueta de 80 × 68 mm. Acorta los textos antes de imprimir.</p>
     `;
 }
 
@@ -268,31 +271,35 @@ function etiquetaCabe(documento) {
 }
 
 function comprobarVistaPreviaEtiqueta(iframe) {
-    const aviso = iframe.nextElementSibling;
+    const aviso = iframe.parentElement.nextElementSibling;
     if (aviso) aviso.style.display = etiquetaCabe(iframe.contentDocument) ? 'none' : 'block';
 }
 
 function estilosEtiqueta() {
     return `
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 68mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
-        .etiqueta { width: 68mm; height: 80mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        html, body { margin: 0; padding: 0; width: 80mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        .etiqueta { width: 80mm; height: 68mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .etiqueta:last-child { break-after: auto; page-break-after: auto; }
-        .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 5pt; line-height: 1.12; overflow-wrap: anywhere; }
+        .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 6pt; line-height: 1.05; overflow-wrap: anywhere; }
         .contenido-etiqueta > * { flex-shrink: 0; }
-        .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1mm; border-bottom: 0.4pt solid #000; padding-bottom: 0.5mm; }
-        .logo { width: 25mm; height: 6mm; flex: none; }
-        .operador { text-align: right; font-size: 5pt; line-height: 1.1; }
-        .operador small { display: block; font-size: 4.5pt; }
-        .lote { text-align: center; font-size: 6pt; font-weight: bold; background: #000; color: #fff; padding: 0.5mm; margin-top: 0.5mm; }
-        .nombre-producto { font-weight: bold; text-align: center; font-size: 7pt; line-height: 1.1; margin-top: 0.5mm; }
-        .fechas, .seccion, .alergenos { margin-top: 0.5mm; }
-        .alergenos { border: 0.4pt solid #000; padding: 0.5mm; }
-        .tabla-nut { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 4.5pt; line-height: 1.1; margin-top: 0.5mm; }
-        .tabla-nut th, .tabla-nut td { border: 0.3pt solid #000; padding: 0.2mm 0.5mm; }
+        .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1mm; border-bottom: 0.4pt solid #000; padding-bottom: 0.3mm; margin-bottom: 0.5mm; }
+        .logo { width: 25mm; height: 4mm; max-height: 4mm; flex: none; }
+        .operador { text-align: right; font-size: 6.5pt; line-height: 1.05; }
+        .operador small { display: block; font-size: 6.5pt; }
+        .lote { text-align: center; font-size: 8pt; font-weight: bold; background: #000; color: #fff; padding: 0.3mm; }
+        .nombre-producto { font-weight: bold; text-align: center; font-size: 10pt; line-height: 1.05; margin-top: 0.3mm; }
+        .fechas { font-size: 6.5pt; margin-top: 0.3mm; }
+        .columnas-etiqueta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1mm; margin-top: 0.3mm; }
+        .seccion, .alergenos { margin-top: 0.3mm; }
+        .seccion > strong:first-child, .alergenos > strong:first-child { font-size: 6.5pt; }
+        .alergenos { border: 0.4pt solid #000; padding: 0.3mm; }
+        .tabla-nut { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 6.5pt; line-height: 1; margin-top: 0.3mm; }
+        .tabla-nut th, .tabla-nut td { border: 0.3pt solid #000; padding: 0.1mm 0.3mm; }
         .tabla-nut th { text-align: left; background: #000; color: #fff; }
         .tabla-nut th:last-child, .tabla-nut td:last-child { text-align: right; }
-        .pie { font-size: 4.5pt; text-align: center; border-top: 0.3pt solid #000; padding-top: 0.5mm; margin-top: auto; }
+        .conservacion, .elaboracion, .pie { font-size: 5.5pt; }
+        .pie { text-align: center; border-top: 0.3pt solid #000; padding-top: 0.3mm; margin-top: auto; }
     `;
 }
 
@@ -392,7 +399,7 @@ function imprimirEtiquetaDirecto() {
         ventana.document.write(`
             <!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><title>Imprimir</title>
             <style>
-                @page { size: 68mm 80mm; margin: 0; }
+                @page { size: 80mm 68mm; margin: 0; }
                 ${estilosEtiqueta()}
             </style></head><body>
                 ${Array(e.copias).fill(etiquetaHTML).join('')}
@@ -402,7 +409,7 @@ function imprimirEtiquetaDirecto() {
             try {
                 if (!etiquetaCabe(ventana.document)) {
                     ventana.close();
-                    mostrarNotificacion('⚠️ El contenido no cabe en la etiqueta de 68 × 80 mm. Acorta los textos antes de imprimir.', 'warning');
+                    mostrarNotificacion('⚠️ El contenido no cabe en la etiqueta de 80 × 68 mm. Acorta los textos antes de imprimir.', 'warning');
                     return;
                 }
                 añadirAlHistorialEtiquetas(datos, {
@@ -449,13 +456,17 @@ function renderizarEtiquetaParaImpresion(e, producto) {
             <div class="lote">LOTE: ${escaparHTML(e.lote)}</div>
             <div class="nombre-producto">${escaparHTML(producto.nombre.toUpperCase())}</div>
             <div class="fechas"><strong>${t.fechaElaboracion}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaProduccion))}<br><strong>${t.consumoPreferente}:</strong> ${escaparHTML(formatearFechaEtiqueta(e.fechaCaducidad))}</div>
-            <div class="seccion"><strong>${t.ingredientes}:</strong> ${resaltarIngredientes(ing)}</div>
-            <div class="alergenos"><strong>${t.alergenos}:</strong> ${escaparHTML(aler)}</div>
-            <div class="seccion"><strong>${t.infoNutricional}</strong> <em>(${t.valorMedio})</em>
-                <table class="tabla-nut"><thead><tr><th>${t.colNutriente}</th><th>${t.colValor}</th></tr></thead><tbody>${filasNut.map(([k, v]) => `<tr><td>${k}</td><td>${escaparHTML(v)}</td></tr>`).join('')}</tbody></table>
+            <div class="columnas-etiqueta">
+                <div>
+                    <div class="seccion"><strong>${t.ingredientes}:</strong> ${resaltarIngredientes(ing)}</div>
+                    <div class="alergenos"><strong>${t.alergenos}:</strong> ${escaparHTML(aler)}</div>
+                </div>
+                <div class="seccion"><strong>${t.infoNutricional}</strong> <em>(${t.valorMedio})</em>
+                    <table class="tabla-nut"><thead><tr><th>${t.colNutriente}</th><th>${t.colValor}</th></tr></thead><tbody>${filasNut.map(([k, v]) => `<tr><td>${k}</td><td>${escaparHTML(v)}</td></tr>`).join('')}</tbody></table>
+                </div>
             </div>
-            <div class="seccion"><strong>${t.conservacion}:</strong> ${TEXTOS_CONSERVACION[idioma]}</div>
-            <div class="seccion"><strong>${t.elaboracion}:</strong> ${TEXTOS_ELABORACION[idioma]}</div>
+            <div class="seccion conservacion"><strong>${t.conservacion}:</strong> ${TEXTOS_CONSERVACION[idioma]}</div>
+            <div class="seccion elaboracion"><strong>${t.elaboracion}:</strong> ${TEXTOS_ELABORACION[idioma]}</div>
             <div class="pie">${DATOS_OPERADOR.direccion} · ${DATOS_OPERADOR.paisOrigen}</div>
           </div>
         </div>

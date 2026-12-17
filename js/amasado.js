@@ -504,7 +504,7 @@ function renderizarOrdenAmasado(fechaParam) {
                         <tr>
                             <td><strong>${escaparHTML(linea.tipoBola)}</strong></td>
                             <td>${linea.peso}g</td>
-                            <td>${escaparHTML(linea.tipoCaja)}</td>
+                            <td>${escaparHTML(linea.tipoCaja || '—')}</td>
                             <td>${orden.aplicadoAProduccion ? linea.cajas : `<input type="number" min="1" max="${cfgCaja?.maxCajas || 25}" style="width: 60px;" value="${linea.cajas || 0}" onchange="actualizarLineaAmasado(${index}, 'cajas', this.value)">`}</td>
                             <td>${orden.aplicadoAProduccion ? linea.bolasPorCaja : `<select onchange="actualizarLineaAmasado(${index}, 'bolasPorCaja', this.value)">${(cfgCaja?.opcionesBolas || [8, 10]).map(op => `<option value="${op}" ${op == linea.bolasPorCaja ? 'selected' : ''}>${op}</option>`).join('')}</select>`}</td>
                             <td><strong>${total}</strong></td>
@@ -531,22 +531,24 @@ function renderizarOrdenAmasado(fechaParam) {
                     <div class="vista-header" style="margin-top: 20px;"><h3>📊 Resumen por Tipo de Bola</h3></div>
                     <div class="tabla-container">
                         <table>
-                            <thead><tr><th>Tipo de Bola</th><th>Total Bolas</th><th>Total Cajas</th><th>Nº Torres</th><th>Peso Masa (kg)</th><th>Observaciones</th></tr></thead>
+                            <thead><tr><th>Tipo de Bola</th><th>Caja</th><th>Total Bolas</th><th>Total Cajas</th><th>Nº Torres</th><th>Peso Masa (kg)</th><th>Observaciones</th></tr></thead>
                             <tbody>
                                 ${(() => {
-                                    const agrupado = {};
+                                    const agrupado = new Map();
                                     (orden.lineas || []).forEach(l => {
-                                        if (!agrupado[l.tipoBola]) agrupado[l.tipoBola] = { bolas: 0, cajas: 0, torres: 0, peso: 0, observacion: (orden.observacionesTiposBola || {})[l.tipoBola] || '' };
-                                        agrupado[l.tipoBola].bolas += (l.total || 0);
-                                        agrupado[l.tipoBola].cajas += (l.cajas || 0);
-                                        agrupado[l.tipoBola].torres += 1;
-                                        agrupado[l.tipoBola].peso += ((l.total || 0) * l.peso / 1000);
+                                        const tipoCaja = l.tipoCaja || '';
+                                        const clave = JSON.stringify([l.tipoBola, tipoCaja]);
+                                        if (!agrupado.has(clave)) agrupado.set(clave, { tipo: l.tipoBola, tipoCaja, bolas: 0, cajas: 0, torres: 0, peso: 0, observacion: (orden.observacionesTiposBola || {})[l.tipoBola] || '' });
+                                        const grupo = agrupado.get(clave);
+                                        grupo.bolas += (l.total || 0);
+                                        grupo.cajas += (l.cajas || 0);
+                                        grupo.torres += 1;
+                                        grupo.peso += ((l.total || 0) * l.peso / 1000);
                                     });
-                                    const filas = Object.keys(agrupado).map(tipo => {
-                                        const d = agrupado[tipo];
-                                        return `<tr><td><strong>${escaparHTML(tipo)}</strong></td><td style="font-weight: bold; color: var(--primary);">${d.bolas}</td><td>${d.cajas}</td><td>${d.torres}</td><td>${redondear2(d.peso)} kg</td><td><input type="text" style="width: 100%; min-width: 200px;" placeholder="Añadir observación..." value="${escaparHTML(d.observacion)}" data-tipo="${escaparHTML(tipo)}" onchange="actualizarObservacionTipoBola(this.dataset.tipo, this.value)"></td></tr>`;
+                                    const filas = Array.from(agrupado.values()).map(d => {
+                                        return `<tr><td><strong>${escaparHTML(d.tipo)}</strong></td><td>${escaparHTML(d.tipoCaja || '—')}</td><td style="font-weight: bold; color: var(--primary);">${d.bolas}</td><td>${d.cajas}</td><td>${d.torres}</td><td>${redondear2(d.peso)} kg</td><td><input class="observacion-tipo-bola" type="text" style="width: 100%; min-width: 200px;" placeholder="Añadir observación..." value="${escaparHTML(d.observacion)}" data-tipo="${escaparHTML(d.tipo)}" onchange="actualizarObservacionTipoBola(this.dataset.tipo, this.value)"></td></tr>`;
                                     }).join('');
-                                    return filas || '<tr><td colspan="6" class="text-center" style="padding: 20px; color: #999;">No hay datos de amasado</td></tr>';
+                                    return filas || '<tr><td colspan="7" class="text-center" style="padding: 20px; color: #999;">No hay datos de amasado</td></tr>';
                                 })()}
                             </tbody>
                         </table>
@@ -729,6 +731,9 @@ function actualizarObservacionTipoBola(tipo, valor) {
     if (!orden.observacionesTiposBola) orden.observacionesTiposBola = {};
     orden.observacionesTiposBola[tipo] = valor;
     persistirOrdenAmasado(datos, fecha, orden);
+    document.querySelectorAll('.observacion-tipo-bola').forEach(input => {
+        if (input.dataset.tipo === tipo) input.value = valor;
+    });
     mostrarNotificacion('✅ Observación guardada', 'success');
 }
 

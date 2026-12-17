@@ -16,6 +16,7 @@ function crearApp(datos) {
     const preguntas = [];
     const respuestas = [];
     let filas = [];
+    const observaciones = [];
     const lista = {
         querySelectorAll: () => filas,
         insertAdjacentHTML: (_posicion, html) => { lista.htmlAgregado = html; }
@@ -24,7 +25,7 @@ function crearApp(datos) {
     const contexto = vm.createContext({
         document: {
             getElementById: id => elementos[id] || null,
-            querySelectorAll: () => filas,
+            querySelectorAll: selector => selector === '.observacion-tipo-bola' ? observaciones : filas,
             createElement: () => ({
                 set innerHTML(html) {
                     const id = html.match(/id="([^"]+)"/)[1];
@@ -49,7 +50,7 @@ function crearApp(datos) {
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'amasado.js'), 'utf8'), contexto);
     return {
-        contexto, elementos, avisos, preguntas, respuestas, lista,
+        contexto, elementos, avisos, preguntas, respuestas, lista, observaciones,
         datos: () => guardados,
         filas: nuevas => {
             filas = nuevas.map(({ tipoCaja, maxCajas, opcionesBolas }) => ({
@@ -112,7 +113,7 @@ test('rechaza configuraciones vacías o con valores parcialmente inválidos sin 
     }
 });
 
-test('la línea elegida conserva su configuración, incluso con tipos de caja repetidos, y se agrupa por bola', () => {
+test('la línea elegida conserva su configuración, incluso con tipos de caja repetidos', () => {
     const otraPequena = { tipoCaja: 'Pequeña', maxCajas: 10, opcionesBolas: [9, 12] };
     const app = crearApp({ tiposBola: { Masa: { peso: 200, configuraciones: [pequena, mediana, otraPequena] } }, productos: [] });
     app.respuestas.push('1', '2', '15', '8', '1', '3', '10', '12');
@@ -126,10 +127,46 @@ test('la línea elegida conserva su configuración, incluso con tipos de caja re
     const html = app.elementos['vista-container'].innerHTML;
     assert.match(html, /max="10"/);
     assert.match(html, /value="12" selected/);
-    assert.match(html, />240<\/td><td>25<\/td><td>2<\/td>/);
+    assert.match(html, /<strong>Masa<\/strong><\/td><td>Mediana<\/td><td[^>]*>120<\/td><td>15<\/td><td>1<\/td><td>24 kg/);
+    assert.match(html, /<strong>Masa<\/strong><\/td><td>Pequeña<\/td><td[^>]*>120<\/td><td>10<\/td><td>1<\/td><td>24 kg/);
     app.contexto.actualizarLineaAmasado(1, 'bolasPorCaja', '9');
     assert.equal(app.datos().ordenesAmasado['2026-12-17'].lineas[1].total, 90);
     app.contexto.actualizarLineaAmasado(1, 'cajas', '11');
     assert.equal(app.datos().ordenesAmasado['2026-12-17'].lineas[1].cajas, 10);
     assert.equal(app.contexto.obtenerConfiguracionCajaLinea({ tipoBola: 'Masa', tipoCaja: 'Mediana' }).maxCajas, 15);
+});
+
+test('el resumen agrupa por bola y caja, incluye líneas antiguas y comparte observaciones por tipo', () => {
+    const lineas = [
+        { tipoBola: 'Masa', tipoCaja: 'Pequeña', peso: 200, cajas: 2, bolasPorCaja: 15, total: 30 },
+        { tipoBola: 'Masa', tipoCaja: 'Pequeña', peso: 250, cajas: 3, bolasPorCaja: 10, total: 30 },
+        { tipoBola: 'Masa', tipoCaja: 'Mediana', peso: 200, cajas: 4, bolasPorCaja: 8, total: 32 },
+        { tipoBola: 'Masa', peso: 200, cajas: 1, bolasPorCaja: 10, total: 10 },
+        { tipoBola: 'Masa', tipoCaja: null, peso: 200, cajas: 2, bolasPorCaja: 10, total: 20 },
+        { tipoBola: 'Otra', tipoCaja: 'Pequeña', peso: 300, cajas: 1, bolasPorCaja: 10, total: 10 }
+    ];
+    const app = crearApp({
+        tiposBola: { Masa: { peso: 200, configuraciones: [pequena, mediana] }, Otra: { peso: 300, configuraciones: [pequena] } },
+        productos: [],
+        ordenesAmasado: { '2026-12-17': { fechaUso: '2026-12-18', modelo: 'v2', lineas, observacionesTiposBola: { Masa: 'Nota compartida' } } }
+    });
+    app.contexto.renderizarOrdenAmasado();
+    const html = app.elementos['vista-container'].innerHTML;
+    assert.match(html, /<th>Tipo de Bola<\/th><th>Caja<\/th><th>Total Bolas<\/th>/);
+    assert.match(html, /<strong>Masa<\/strong><\/td><td>Pequeña<\/td><td[^>]*>60<\/td><td>5<\/td><td>2<\/td><td>13.5 kg/);
+    assert.match(html, /<strong>Masa<\/strong><\/td><td>Mediana<\/td><td[^>]*>32<\/td><td>4<\/td><td>1<\/td><td>6.4 kg/);
+    assert.match(html, /<strong>Masa<\/strong><\/td><td>—<\/td><td[^>]*>30<\/td><td>3<\/td><td>2<\/td><td>6 kg/);
+    assert.match(html, /<strong>Otra<\/strong><\/td><td>Pequeña<\/td><td[^>]*>10<\/td><td>1<\/td><td>1<\/td><td>3 kg/);
+    assert.equal((html.match(/value="Nota compartida"/g) || []).length, 3);
+    assert.match(html, /<td>200g<\/td>\s*<td>—<\/td>/);
+    app.observaciones.push({ dataset: { tipo: 'Masa' }, value: 'anterior' }, { dataset: { tipo: 'Masa' }, value: 'anterior' }, { dataset: { tipo: 'Otra' }, value: 'otra' });
+    app.contexto.actualizarObservacionTipoBola('Masa', 'Nueva nota');
+    assert.equal(app.datos().ordenesAmasado['2026-12-17'].observacionesTiposBola.Masa, 'Nueva nota');
+    assert.deepEqual(app.observaciones.map(input => input.value), ['Nueva nota', 'Nueva nota', 'otra']);
+});
+
+test('el resumen vacío conserva el número de columnas', () => {
+    const app = crearApp({ tiposBola: {}, productos: [] });
+    app.contexto.renderizarOrdenAmasado();
+    assert.match(app.elementos['vista-container'].innerHTML, /colspan="7"[^>]*>No hay datos de amasado/);
 });

@@ -113,6 +113,45 @@ test('rechaza configuraciones vacías o con valores parcialmente inválidos sin 
     }
 });
 
+test('normaliza configuraciones antiguas sin ocultar filas inválidas', () => {
+    const app = crearApp({
+        tiposBola: {
+            Masa: { peso: 200, configuraciones: [
+                { tipoCaja: ' Pequeña ', maxCajas: '25', opcionesBolas: '15, 20' },
+                { tipoCaja: 'Mediana', maxCajas: '15', opcionesBolas: ['6', '8'] },
+                { tipoCaja: 'Desconocida', maxCajas: null, opcionesBolas: null },
+                null
+            ] }
+        },
+        productos: []
+    });
+    app.contexto.abrirGestorTiposBola();
+    app.contexto.abrirFormularioTipoBola('Masa');
+    const html = app.elementos['modal-form-tipo-bola'].html;
+    assert.equal((html.match(/class="tb-configuracion"/g) || []).length, 4);
+    assert.match(html, /value="15, 20"/);
+    assert.match(html, /value="6, 8"/);
+    assert.match(html, /valor anterior: Desconocida/);
+    app.respuestas.push('1', '2', '15', '8', '1', '3');
+    app.contexto.mostrarModalLineaAmasado();
+    assert.match(app.preguntas[1], /1\. Pequeña \(max 25\) — bolas: 15, 20/);
+    assert.match(app.preguntas[1], /2\. Mediana \(max 15\) — bolas: 6, 8/);
+    assert.match(app.preguntas[1], /3\. Desconocida .*configuración inválida/);
+    assert.deepEqual(app.datos().ordenesAmasado['2026-12-17'].lineas[0].configuracionCaja, mediana);
+    app.contexto.mostrarModalLineaAmasado();
+    assert.match(app.avisos.at(-1).mensaje, /Configuración de caja inválida/);
+    assert.equal(app.datos().ordenesAmasado['2026-12-17'].lineas.length, 1);
+});
+
+test('acepta una configuración antigua guardada como objeto', () => {
+    const app = crearApp({ tiposBola: { Masa: { peso: 200, configuraciones: { tipoCaja: 'Mediana', maxCajas: '15', opcionesBolas: '6, 8' } } }, productos: [] });
+    app.contexto.abrirFormularioTipoBola('Masa');
+    assert.equal((app.elementos['modal-form-tipo-bola'].html.match(/class="tb-configuracion"/g) || []).length, 1);
+    app.respuestas.push('1', '1', '15', '8');
+    app.contexto.mostrarModalLineaAmasado();
+    assert.deepEqual(app.datos().ordenesAmasado['2026-12-17'].lineas[0].configuracionCaja, mediana);
+});
+
 test('la línea elegida conserva su configuración, incluso con tipos de caja repetidos', () => {
     const otraPequena = { tipoCaja: 'Pequeña', maxCajas: 10, opcionesBolas: [9, 12] };
     const app = crearApp({ tiposBola: { Masa: { peso: 200, configuraciones: [pequena, mediana, otraPequena] } }, productos: [] });

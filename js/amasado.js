@@ -12,6 +12,37 @@
 // 0. GESTIÓN DE TIPOS DE BOLA
 // ============================================================
 
+function normalizarConfiguracionesTipoBola(tipo) {
+    const origen = tipo?.configuraciones;
+    const configuraciones = Array.isArray(origen) ? origen :
+        (origen && typeof origen === 'object' ? [origen] : []);
+    const normalizarNumero = valor => {
+        if (typeof valor !== 'string' && typeof valor !== 'number') return '';
+        const texto = String(valor).trim();
+        const numero = Number(texto);
+        return /^\d+$/.test(texto) && Number.isSafeInteger(numero) && numero > 0 ? numero : texto;
+    };
+
+    return configuraciones.map(config => {
+        const c = config && typeof config === 'object' && !Array.isArray(config) ? config : {};
+        const opciones = Array.isArray(c.opcionesBolas) ? c.opcionesBolas :
+            (typeof c.opcionesBolas === 'string' ? c.opcionesBolas.split(',') :
+                (typeof c.opcionesBolas === 'number' ? [c.opcionesBolas] : []));
+        return {
+            tipoCaja: typeof c.tipoCaja === 'string' ? c.tipoCaja.trim() : '',
+            maxCajas: normalizarNumero(c.maxCajas),
+            opcionesBolas: opciones.map(normalizarNumero)
+        };
+    });
+}
+
+function configuracionTipoBolaValida(config) {
+    return ['Pequeña', 'Mediana'].includes(config.tipoCaja) &&
+        Number.isSafeInteger(config.maxCajas) && config.maxCajas > 0 &&
+        config.opcionesBolas.length > 0 &&
+        config.opcionesBolas.every(opcion => Number.isSafeInteger(opcion) && opcion > 0);
+}
+
 function abrirGestorTiposBola() {
     const datos = cargarDatos();
     const tipos = datos.tiposBola || {};
@@ -22,9 +53,9 @@ function abrirGestorTiposBola() {
         filasHTML = `<tr><td colspan="5" class="text-center" style="padding: 20px; color: #999;">No hay tipos de bola definidos. Pulsa "➕ Crear nuevo" para empezar.</td></tr>`;
     } else {
         nombresTipos.forEach(nombre => {
-            const t = tipos[nombre];
-            const configuraciones = Array.isArray(t.configuraciones) ? t.configuraciones : [];
-            const configuracionesHTML = configuraciones.map(config => `${escaparHTML(config.tipoCaja || '—')} · máx ${config.maxCajas || 0}<br><small style="color: #999;">Bolas: ${escaparHTML((config.opcionesBolas || []).join(', ') || '—')}</small>`).join('<br>') || '—';
+            const t = tipos[nombre] || {};
+            const configuraciones = normalizarConfiguracionesTipoBola(t);
+            const configuracionesHTML = configuraciones.map(config => `${escaparHTML(config.tipoCaja || '—')} · máx ${escaparHTML(String(config.maxCajas || 0))}<br><small style="color: #999;">Bolas: ${escaparHTML(config.opcionesBolas.join(', ') || '—')}</small>`).join('<br>') || '—';
             const productosQueLoUsan = (datos.productos || []).filter(p => p.tipoBola === nombre);
             const numProductos = productosQueLoUsan.length;
             const enUso = numProductos > 0;
@@ -100,7 +131,8 @@ function abrirFormularioTipoBola(nombreExistente) {
         if (!t) return;
         nombre = nombreExistente;
         peso = t.peso || 200;
-        if (Array.isArray(t.configuraciones) && t.configuraciones.length) configuraciones = t.configuraciones;
+        configuraciones = normalizarConfiguracionesTipoBola(t);
+        if (!configuraciones.length) configuraciones = [{ tipoCaja: '', maxCajas: '', opcionesBolas: [] }];
     }
 
     const titulo = esEdicion ? '✏️ Editar tipo de bola' : '➕ Crear nuevo tipo de bola';
@@ -136,7 +168,7 @@ function HTMLConfiguracionTipoBola(config) {
     const estilo = 'width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box;';
     return `
         <div class="tb-configuracion" style="border: 1px solid #ddd; border-radius: 6px; padding: 12px; margin-bottom: 10px;">
-            <div class="form-group"><label>Tipo de caja *<select class="tb-tipo-caja" style="${estilo}"><option value="Pequeña" ${config.tipoCaja === 'Pequeña' ? 'selected' : ''}>Pequeña</option><option value="Mediana" ${config.tipoCaja === 'Mediana' ? 'selected' : ''}>Mediana</option></select></label></div>
+            <div class="form-group"><label>Tipo de caja *<select class="tb-tipo-caja" style="${estilo}">${!['Pequeña', 'Mediana'].includes(config.tipoCaja) ? `<option value="" selected>Selecciona una caja${config.tipoCaja ? ` (valor anterior: ${escaparHTML(config.tipoCaja)})` : ''}</option>` : ''}<option value="Pequeña" ${config.tipoCaja === 'Pequeña' ? 'selected' : ''}>Pequeña</option><option value="Mediana" ${config.tipoCaja === 'Mediana' ? 'selected' : ''}>Mediana</option></select></label></div>
             <div class="form-group"><label>Número máximo de cajas *<input class="tb-max-cajas" type="number" min="1" step="1" value="${escaparHTML(String(config.maxCajas ?? ''))}" style="${estilo}"></label></div>
             <div class="form-group"><label>Opciones de bolas por caja * <small>(separadas por coma)</small><input class="tb-opciones-bolas" type="text" value="${escaparHTML((config.opcionesBolas || []).join(', '))}" placeholder="Ej: 8, 10, 11" style="${estilo}"></label></div>
             <button class="btn btn-danger btn-sm" type="button" onclick="eliminarConfiguracionTipoBola(this)" aria-label="Eliminar configuración de caja">🗑️</button>
@@ -256,7 +288,8 @@ function obtenerTiposBola() {
 
 function obtenerConfiguracionBola(tipo) {
     const datos = cargarDatos();
-    return (datos.tiposBola || {})[tipo] || null;
+    const configuracion = (datos.tiposBola || {})[tipo];
+    return configuracion ? { ...configuracion, configuraciones: normalizarConfiguracionesTipoBola(configuracion) } : null;
 }
 
 function obtenerConfiguracionCajaLinea(linea) {
@@ -632,7 +665,7 @@ function mostrarModalLineaAmasado() {
     if (!config || !Array.isArray(config.configuraciones) || config.configuraciones.length === 0) { mostrarNotificacion('❌ El tipo de bola no tiene configuraciones de caja', 'error'); return; }
 
     let msgCaja = 'Selecciona tipo de caja:\n';
-    config.configuraciones.forEach((c, i) => { msgCaja += `${i+1}. ${c.tipoCaja} (max ${c.maxCajas}) — bolas: ${c.opcionesBolas.join(', ')}\n`; });
+    config.configuraciones.forEach((c, i) => { msgCaja += `${i+1}. ${c.tipoCaja || 'Sin tipo'} (max ${c.maxCajas || 'sin definir'}) — bolas: ${c.opcionesBolas.join(', ') || 'sin definir'}${configuracionTipoBolaValida(c) ? '' : ' — configuración inválida; editar'}\n`; });
     msgCaja += '\n0. Cancelar';
 
     const selCaja = prompt(msgCaja);
@@ -640,6 +673,7 @@ function mostrarModalLineaAmasado() {
     const cIdx = Number(selCaja) - 1;
     if (!Number.isInteger(cIdx) || cIdx < 0 || cIdx >= config.configuraciones.length) { mostrarNotificacion('❌ Selecciona una configuración de caja válida', 'error'); return; }
     const cfgCaja = config.configuraciones[cIdx];
+    if (!configuracionTipoBolaValida(cfgCaja)) { mostrarNotificacion('❌ Configuración de caja inválida. Corrígela en el gestor de tipos de bola.', 'error'); return; }
 
     const cajasStr = prompt(`Número de cajas (máx ${cfgCaja.maxCajas}):`, '1');
     if (!cajasStr) return;

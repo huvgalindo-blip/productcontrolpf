@@ -49,6 +49,25 @@ function asegurarEstructuraCompleta(datos) {
     return datosFinales;
 }
 
+function migrarConfiguracionBolaPequena190(datos) {
+    const tipo = datos?.tiposBola?.['Bola Pequeña 190'];
+    const configuraciones = tipo?.configuraciones;
+    if (!Array.isArray(configuraciones) || configuraciones.some(config => config?.tipoCaja === 'Mediana')) return false;
+    if (configuraciones.length !== 1) return false;
+
+    const pequena = configuraciones[0];
+    if (pequena?.tipoCaja !== 'Pequeña' || pequena.maxCajas !== 25 ||
+        !Array.isArray(pequena.opcionesBolas) ||
+        JSON.stringify(pequena.opcionesBolas) !== JSON.stringify([8, 10, 11])) return false;
+
+    configuraciones.push({
+        tipoCaja: 'Mediana',
+        maxCajas: 15,
+        opcionesBolas: [...pequena.opcionesBolas]
+    });
+    return true;
+}
+
 function inicializarSupabase() {
     if (supabaseClient) return supabaseClient;
     try {
@@ -87,7 +106,11 @@ async function cargarDatosIniciales() {
             if (data && data.data) {
                 console.log('✅ Datos cargados desde Supabase. Guardando en memoria local.');
                 const datosNube = asegurarEstructuraCompleta(data.data);
-                guardarDatosLocales(datosNube);
+                if (migrarConfiguracionBolaPequena190(datosNube)) {
+                    await guardarDatos(datosNube);
+                } else {
+                    guardarDatosLocales(datosNube);
+                }
                 datosInicialesCargados = true;
                 return datosNube;
             } else {
@@ -99,16 +122,18 @@ async function cargarDatosIniciales() {
             }
         } catch (error) {
             console.error('❌ Error cargando de Supabase. Usando caché local:', error);
-            let datosLocales = cargarDatosLocales();
+            let datosLocales = asegurarEstructuraCompleta(cargarDatosLocales());
+            if (migrarConfiguracionBolaPequena190(datosLocales)) await guardarDatos(datosLocales);
             datosInicialesCargados = true;
-            return asegurarEstructuraCompleta(datosLocales);
+            return datosLocales;
         }
     }
     
     // Si no hay cliente, usar local
-    let datosLocales = cargarDatosLocales();
+    let datosLocales = asegurarEstructuraCompleta(cargarDatosLocales());
+    if (migrarConfiguracionBolaPequena190(datosLocales)) await guardarDatos(datosLocales);
     datosInicialesCargados = true;
-    return asegurarEstructuraCompleta(datosLocales);
+    return datosLocales;
 }
 
 // --- GUARDADO DE DATOS (MEMORIA + NUBE EN SEGUNDO PLANO) ---

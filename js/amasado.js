@@ -532,12 +532,17 @@ function renderizarOrdenAmasado(fechaParam) {
                 orden.lineas.forEach((linea, index) => {
                     const total = linea.total || 0;
                     const cfgCaja = obtenerConfiguracionCajaLinea(linea);
+                    const configuraciones = obtenerConfiguracionBola(linea.tipoBola)?.configuraciones || [];
+                    let seleccionada = configuraciones.findIndex(c => c.tipoCaja === linea.tipoCaja &&
+                        c.maxCajas === cfgCaja?.maxCajas &&
+                        JSON.stringify(c.opcionesBolas) === JSON.stringify(cfgCaja?.opcionesBolas));
+                    if (seleccionada < 0) seleccionada = configuraciones.findIndex(c => c.tipoCaja === linea.tipoCaja);
 
                     html += `
                         <tr>
                             <td><strong>${escaparHTML(linea.tipoBola)}</strong></td>
                             <td>${linea.peso}g</td>
-                            <td>${escaparHTML(linea.tipoCaja || '—')}</td>
+                            <td>${orden.aplicadoAProduccion ? escaparHTML(linea.tipoCaja || '—') : `<select onchange="cambiarTipoCajaLineaAmasado(${index}, this.value)">${seleccionada < 0 ? `<option value="" selected disabled>${escaparHTML(linea.tipoCaja || '—')}</option>` : ''}${configuraciones.map((config, i) => `<option value="${escaparHTML(config.tipoCaja)}" ${i === seleccionada ? 'selected' : ''}>${escaparHTML(config.tipoCaja)} (máx ${escaparHTML(String(config.maxCajas))})</option>`).join('')}</select>`}</td>
                             <td>${orden.aplicadoAProduccion ? linea.cajas : `<input type="number" min="1" max="${cfgCaja?.maxCajas || 25}" style="width: 60px;" value="${linea.cajas || 0}" onchange="actualizarLineaAmasado(${index}, 'cajas', this.value)">`}</td>
                             <td>${orden.aplicadoAProduccion ? linea.bolasPorCaja : `<select onchange="actualizarLineaAmasado(${index}, 'bolasPorCaja', this.value)">${(cfgCaja?.opcionesBolas || [8, 10]).map(op => `<option value="${op}" ${op == linea.bolasPorCaja ? 'selected' : ''}>${op}</option>`).join('')}</select>`}</td>
                             <td><strong>${total}</strong></td>
@@ -646,6 +651,30 @@ function restaurarFechaUsoPorDefecto() {
 // ============================================================
 // 8. CRUD DE LÍNEAS
 // ============================================================
+
+function cambiarTipoCajaLineaAmasado(index, tipoCaja) {
+    const datos = cargarDatos();
+    const fecha = document.getElementById('fecha-amasado')?.value || obtenerFechaActual();
+    const orden = obtenerOrdenAmasado(datos, fecha);
+    if (orden.aplicadoAProduccion) { mostrarNotificacion('⚠️ Ya está aplicada', 'warning'); return; }
+    const linea = orden.lineas?.[index];
+    if (!linea) { mostrarNotificacion('❌ Línea de amasado no encontrada', 'error'); return; }
+
+    const cfg = obtenerConfiguracionBola(linea.tipoBola)?.configuraciones.find(c => c.tipoCaja === tipoCaja);
+    if (!cfg || !configuracionTipoBolaValida(cfg)) {
+        mostrarNotificacion('❌ Configuración de caja no encontrada o inválida', 'error');
+        renderizarOrdenAmasado(fecha);
+        return;
+    }
+
+    linea.tipoCaja = tipoCaja;
+    linea.configuracionCaja = { ...cfg, opcionesBolas: [...cfg.opcionesBolas] };
+    if (linea.cajas > cfg.maxCajas) linea.cajas = cfg.maxCajas;
+    if (!cfg.opcionesBolas.includes(linea.bolasPorCaja)) linea.bolasPorCaja = cfg.opcionesBolas[0];
+    linea.total = (linea.cajas || 0) * (linea.bolasPorCaja || 0);
+    guardarDatos(datos);
+    renderizarOrdenAmasado(fecha);
+}
 
 function mostrarModalLineaAmasado() {
     const tipos = obtenerTiposBola();

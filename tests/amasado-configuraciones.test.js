@@ -218,7 +218,7 @@ test('el resumen agrupa por bola y caja, incluye líneas antiguas y comparte obs
     assert.match(html, /<strong>Masa<\/strong><\/td><td>—<\/td><td[^>]*>30<\/td><td>3<\/td><td>2<\/td><td>6 kg/);
     assert.match(html, /<strong>Otra<\/strong><\/td><td>Pequeña<\/td><td[^>]*>10<\/td><td>1<\/td><td>1<\/td><td>3 kg/);
     assert.equal((html.match(/value="Nota compartida"/g) || []).length, 3);
-    assert.match(html, /<td>200g<\/td>\s*<td>—<\/td>/);
+    assert.match(html, /<td>200g<\/td>\s*<td><select onchange="cambiarTipoCajaLineaAmasado\(3, this.value\)"><option value="" selected disabled>—<\/option>/);
     app.observaciones.push({ dataset: { tipo: 'Masa' }, value: 'anterior' }, { dataset: { tipo: 'Masa' }, value: 'anterior' }, { dataset: { tipo: 'Otra' }, value: 'otra' });
     app.contexto.actualizarObservacionTipoBola('Masa', 'Nueva nota');
     assert.equal(app.datos().ordenesAmasado['2026-12-17'].observacionesTiposBola.Masa, 'Nueva nota');
@@ -229,4 +229,52 @@ test('el resumen vacío conserva el número de columnas', () => {
     const app = crearApp({ tiposBola: {}, productos: [] });
     app.contexto.renderizarOrdenAmasado();
     assert.match(app.elementos['vista-container'].innerHTML, /colspan="7"[^>]*>No hay datos de amasado/);
+});
+
+test('permite cambiar la caja de una línea antigua y ajusta sus valores', () => {
+    const app = crearApp({
+        tiposBola: { Masa: { peso: 200, configuraciones: [pequena, mediana] } },
+        productos: [],
+        ordenesAmasado: { '2026-12-17': { fechaUso: '2026-12-18', modelo: 'v2', lineas: [
+            { tipoBola: 'Masa', tipoCaja: 'Pequeña', peso: 200, cajas: 25, bolasPorCaja: 15, total: 375 }
+        ] } }
+    });
+    app.contexto.renderizarOrdenAmasado();
+    let html = app.elementos['vista-container'].innerHTML;
+    assert.match(html, /<option value="Pequeña" selected>Pequeña \(máx 25\)<\/option>/);
+    assert.match(html, /<option value="Mediana" >Mediana \(máx 15\)<\/option>/);
+    app.contexto.cambiarTipoCajaLineaAmasado(0, 'Mediana');
+    let linea = app.datos().ordenesAmasado['2026-12-17'].lineas[0];
+    assert.deepEqual(linea, { tipoBola: 'Masa', tipoCaja: 'Mediana', peso: 200, cajas: 15, bolasPorCaja: 6, total: 90, configuracionCaja: mediana });
+    html = app.elementos['vista-container'].innerHTML;
+    assert.match(html, /<option value="Mediana" selected>Mediana \(máx 15\)<\/option>/);
+    assert.match(html, /max="15"/);
+    assert.match(html, /value="6" selected/);
+    app.contexto.cambiarTipoCajaLineaAmasado(0, 'Pequeña');
+    linea = app.datos().ordenesAmasado['2026-12-17'].lineas[0];
+    assert.equal(linea.cajas, 15);
+    assert.equal(linea.bolasPorCaja, 15);
+    assert.equal(linea.total, 225);
+});
+
+test('rechaza configuraciones inexistentes o inválidas y protege órdenes aplicadas', () => {
+    const linea = { tipoBola: 'Masa', tipoCaja: 'Pequeña', configuracionCaja: pequena, peso: 200, cajas: 2, bolasPorCaja: 15, total: 30 };
+    const datos = {
+        tiposBola: { Masa: { peso: 200, configuraciones: [pequena, { tipoCaja: 'Mediana', maxCajas: 15, opcionesBolas: [] }] } },
+        productos: [],
+        ordenesAmasado: { '2026-12-17': { fechaUso: '2026-12-18', modelo: 'v2', lineas: [linea] } }
+    };
+    const app = crearApp(datos);
+    for (const tipo of ['Inexistente', 'Mediana']) {
+        app.contexto.cambiarTipoCajaLineaAmasado(0, tipo);
+        assert.deepEqual(app.datos().ordenesAmasado['2026-12-17'].lineas[0], linea);
+        assert.equal(app.avisos.at(-1).tipo, 'error');
+    }
+    datos.ordenesAmasado['2026-12-17'].aplicadoAProduccion = true;
+    const aplicada = crearApp(datos);
+    aplicada.contexto.renderizarOrdenAmasado();
+    assert.doesNotMatch(aplicada.elementos['vista-container'].innerHTML, /onchange="cambiarTipoCajaLineaAmasado/);
+    assert.match(aplicada.elementos['vista-container'].innerHTML, /<td>200g<\/td>\s*<td>Pequeña<\/td>/);
+    aplicada.contexto.cambiarTipoCajaLineaAmasado(0, 'Mediana');
+    assert.deepEqual(aplicada.datos().ordenesAmasado['2026-12-17'].lineas[0], linea);
 });

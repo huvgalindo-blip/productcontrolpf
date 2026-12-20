@@ -279,23 +279,23 @@ function estilosEtiqueta() {
     return `
         * { box-sizing: border-box; }
         html, body { margin: 0; padding: 0; width: 80mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
-        .etiqueta { width: 80mm; height: 68mm; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        .etiqueta { width: 80mm; height: 68mm; box-sizing: border-box; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .etiqueta:last-child { break-after: auto; page-break-after: auto; }
         .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 6pt; line-height: 1.05; overflow-wrap: anywhere; }
         .contenido-etiqueta > * { flex-shrink: 0; }
         .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1mm; border-bottom: 0.4pt solid #000; padding-bottom: 0.3mm; margin-bottom: 0.5mm; }
-        .logo { width: 25mm; height: 4mm; max-height: 4mm; flex: none; }
-        .operador { text-align: right; font-size: 6.5pt; line-height: 1.05; }
-        .operador small { display: block; font-size: 6.5pt; }
+        .logo { width: 18mm; max-width: 40%; height: 4mm; max-height: 4mm; flex: 0 1 18mm; }
+        .operador { min-width: 0; text-align: right; font-size: 6pt; line-height: 1.05; }
+        .operador small { display: block; font-size: 6pt; }
         .lote { text-align: center; font-size: 8pt; font-weight: bold; background: #000; color: #fff; padding: 0.3mm; }
-        .nombre-producto { font-weight: bold; text-align: center; font-size: 10pt; line-height: 1.05; margin-top: 0.3mm; }
-        .fechas { font-size: 6.5pt; margin-top: 0.3mm; }
-        .columnas-etiqueta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1mm; margin-top: 0.3mm; }
+        .nombre-producto { font-weight: bold; text-align: center; font-size: 9pt; line-height: 1.05; margin-top: 0.3mm; }
+        .fechas { font-size: 6pt; margin-top: 0.3mm; }
+        .columnas-etiqueta { display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 1mm; margin-top: 0.3mm; }
         .seccion, .alergenos { margin-top: 0.3mm; }
         .seccion > strong:first-child, .alergenos > strong:first-child { font-size: 6.5pt; }
         .alergenos { border: 0.4pt solid #000; padding: 0.3mm; }
-        .tabla-nut { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 6.5pt; line-height: 1; margin-top: 0.3mm; }
-        .tabla-nut th, .tabla-nut td { border: 0.3pt solid #000; padding: 0.1mm 0.3mm; }
+        .tabla-nut { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 6pt; line-height: 1.05; margin-top: 0.3mm; }
+        .tabla-nut th, .tabla-nut td { border: 0.3pt solid #000; padding: 0.1mm 0.3mm; overflow-wrap: anywhere; }
         .tabla-nut th { text-align: left; background: #000; color: #fff; }
         .tabla-nut th:last-child, .tabla-nut td:last-child { text-align: right; }
         .conservacion, .elaboracion, .pie { font-size: 5.5pt; }

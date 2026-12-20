@@ -152,6 +152,27 @@ test('acepta una configuración antigua guardada como objeto', () => {
     assert.deepEqual(app.datos().ordenesAmasado['2026-12-17'].lineas[0].configuracionCaja, mediana);
 });
 
+test('muestra y permite seleccionar ambas configuraciones de Bola Pequeña 190', () => {
+    const configuraciones = [
+        { tipoCaja: 'Pequeña', maxCajas: 25, opcionesBolas: [8, 10, 11] },
+        { tipoCaja: 'Mediana', maxCajas: 15, opcionesBolas: [8, 10, 11] }
+    ];
+    const app = crearApp({ tiposBola: { 'Bola Pequeña 190': { peso: 190, configuraciones, productosDestino: [] } }, productos: [] });
+    app.respuestas.push('1', '1', '25', '10', '1', '2', '15', '11');
+    app.contexto.mostrarModalLineaAmasado();
+    app.contexto.mostrarModalLineaAmasado();
+    for (const pregunta of [app.preguntas[1], app.preguntas[5]]) {
+        assert.match(pregunta, /1\. Pequeña \(max 25\) — bolas: 8, 10, 11/);
+        assert.match(pregunta, /2\. Mediana \(max 15\) — bolas: 8, 10, 11/);
+        assert.doesNotMatch(pregunta, /configuración inválida/);
+    }
+    const lineas = app.datos().ordenesAmasado['2026-12-17'].lineas;
+    assert.deepEqual(lineas, [
+        { tipoBola: 'Bola Pequeña 190', peso: 190, tipoCaja: 'Pequeña', configuracionCaja: configuraciones[0], cajas: 25, bolasPorCaja: 10, total: 250 },
+        { tipoBola: 'Bola Pequeña 190', peso: 190, tipoCaja: 'Mediana', configuracionCaja: configuraciones[1], cajas: 15, bolasPorCaja: 11, total: 165 }
+    ]);
+});
+
 test('la línea elegida conserva su configuración, incluso con tipos de caja repetidos', () => {
     const otraPequena = { tipoCaja: 'Pequeña', maxCajas: 10, opcionesBolas: [9, 12] };
     const app = crearApp({ tiposBola: { Masa: { peso: 200, configuraciones: [pequena, mediana, otraPequena] } }, productos: [] });

@@ -664,9 +664,10 @@ function mostrarModalLineaAmasado() {
     const config = obtenerConfiguracionBola(tipo);
     if (!config || !Array.isArray(config.configuraciones) || config.configuraciones.length === 0) { mostrarNotificacion('❌ El tipo de bola no tiene configuraciones de caja', 'error'); return; }
 
-    let msgCaja = 'Selecciona tipo de caja:\n';
-    config.configuraciones.forEach((c, i) => { msgCaja += `${i+1}. ${c.tipoCaja || 'Sin tipo'} (max ${c.maxCajas || 'sin definir'}) — bolas: ${c.opcionesBolas.join(', ') || 'sin definir'}${configuracionTipoBolaValida(c) ? '' : ' — configuración inválida; editar'}\n`; });
-    msgCaja += '\n0. Cancelar';
+    const opcionesCaja = config.configuraciones.map((c, i) =>
+        `${i + 1}. ${c.tipoCaja || 'Sin tipo'} (max ${c.maxCajas || 'sin definir'}) — bolas: ${c.opcionesBolas.join(', ') || 'sin definir'}${configuracionTipoBolaValida(c) ? '' : ' — configuración inválida; editar'}`
+    );
+    const msgCaja = `Selecciona tipo de caja:\n${opcionesCaja.join('\n')}\n\n0. Cancelar`;
 
     const selCaja = prompt(msgCaja);
     if (!selCaja || selCaja === '0') return;

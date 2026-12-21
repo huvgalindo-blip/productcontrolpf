@@ -9,6 +9,8 @@ El stock inicial procede del último día con un recuento de productos en los 60
 
 El resumen semanal marca con * los productos con datos incompletos. La merma media es el promedio de los porcentajes diarios disponibles.
 
+En Stock de Bolas, «Recalcular stocks» reconstruye el stock inicial de la fecha seleccionada con la orden de amasado aplicada y el último recuento real de los 60 días anteriores. Si no existen, el stock inicial queda vacío. El consumo y el restante se calculan de nuevo en pantalla; los recuentos reales y las demás fechas no se modifican. El recálculo sustituye el inventario inicial de bolas previamente guardado para esa fecha.
+
 ## Etiquetas por país
 
 Configura en cada producto las unidades por paquete para calcular las etiquetas. En Producción se suman primero las unidades pedidas por país y producto y se redondean los paquetes hacia arriba. Los productos antiguos o sin tamaño de paquete válido usan una unidad por etiqueta.

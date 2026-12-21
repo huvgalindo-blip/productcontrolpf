@@ -138,3 +138,96 @@ test('aplicar y deshacer amasado no duplica ni elimina el stock terminado', () =
     contexto.aplicarOrdenAProduccionUI();
     assert.equal(contexto.calcularEstadoStockProductos(datos(), '2026-12-14').filas[0].restante, 8);
 });
+
+test('recalcula solo la fecha seleccionada desde el amasado y el último recuento', () => {
+    const inicial = datosEjemplo();
+    inicial.produccion['2026-12-11'].stockRealBolas = { Grande: 12, Pequeña: 2 };
+    inicial.produccion['2026-12-14'].stockRealBolas = { Grande: 35 };
+    inicial.produccion['2026-12-15'] = {
+        pedidos: [], inventarioBolas: { Grande: 80 }, stockArrastrado: true, stockRealBolas: { Grande: 42 }
+    };
+    inicial.ordenesAmasado = {
+        '2026-12-13': {
+            fechaUso: '2026-12-14', aplicadoAProduccion: true,
+            lineas: [{ tipoBola: 'Grande', total: 40 }]
+        }
+    };
+    const { contexto, container, errores, datos } = cargarAplicacion(inicial);
+    vm.runInContext(fs.readFileSync(path.join(root, 'js', 'amasado.js'), 'utf8'), contexto);
+    contexto.confirm = () => true;
+    const avisos = [];
+    contexto.mostrarNotificacion = (mensaje, tipo) => avisos.push({ mensaje, tipo });
+
+    contexto.renderizarProduccion('2026-12-14');
+    assert.match(container.innerHTML, /onclick="recalcularStocksFecha\('2026-12-14'\)"/);
+    contexto.recalcularStocksFecha('2026-12-14');
+
+    let guardados = datos();
+    assert.deepEqual(guardados.produccion['2026-12-14'].inventarioBolas, { Grande: 52, Pequeña: 2 });
+    assert.equal(guardados.produccion['2026-12-14'].stockArrastrado, true);
+    assert.equal(guardados.produccion['2026-12-14'].inventarioDesdeAmasado, true);
+    assert.deepEqual(guardados.produccion['2026-12-14'].stockRealBolas, { Grande: 35 });
+    assert.deepEqual(guardados.produccion['2026-12-14'].productosProducidos, { 1: 10 });
+    assert.deepEqual(guardados.produccion['2026-12-11'], inicial.produccion['2026-12-11']);
+    assert.deepEqual(guardados.produccion['2026-12-15'], inicial.produccion['2026-12-15']);
+    const grande = contexto.calcularEstadoStockBolas(guardados, '2026-12-14').find(f => f.tipo === 'Grande');
+    assert.equal(grande.consumido, 13);
+    assert.equal(grande.restante, 39);
+    assert.equal(contexto.calcularMerma(grande, 35).uds, 4);
+
+    contexto.recalcularStocksFecha('2026-12-14');
+    guardados = datos();
+    assert.deepEqual(guardados.produccion['2026-12-14'].inventarioBolas, { Grande: 52, Pequeña: 2 });
+    assert.equal(avisos.at(-1).tipo, 'success');
+    assert.deepEqual(errores, []);
+});
+
+test('sin amasado utiliza el último recuento hasta 60 días y crea la fecha', () => {
+    const inicial = datosEjemplo();
+    inicial.produccion = {
+        '2026-10-15': { pedidos: [], stockRealBolas: { Grande: 0, Pequeña: 8 } },
+        '2026-10-14': { pedidos: [], stockRealBolas: { Grande: 99 } }
+    };
+    const { contexto, datos, errores } = cargarAplicacion(inicial);
+    contexto.confirm = () => true;
+    contexto.mostrarNotificacion = () => {};
+    contexto.recalcularStocksFecha('2026-12-14');
+    const guardados = datos();
+    assert.deepEqual(guardados.produccion['2026-12-14'].inventarioBolas, { Grande: 0, Pequeña: 8 });
+    assert.equal(guardados.produccion['2026-12-14'].stockArrastrado, true);
+    assert.deepEqual(guardados.produccion['2026-12-14'].pedidos, []);
+    assert.deepEqual(guardados.produccion['2026-10-15'], inicial.produccion['2026-10-15']);
+    assert.deepEqual(errores, []);
+});
+
+test('sin fuentes el inventario queda vacío y no recupera el inventario anterior', () => {
+    const inicial = datosEjemplo();
+    inicial.produccion = {
+        '2026-10-14': { pedidos: [], stockRealBolas: { Grande: 99 } },
+        '2026-12-13': { pedidos: [], inventarioBolas: { Grande: 30 } },
+        '2026-12-14': {
+            pedidos: [], inventarioBolas: { Grande: 40 }, inventarioDesdeAmasado: true,
+            stockRealBolas: { Grande: 5 }
+        }
+    };
+    const { contexto, container, datos, errores } = cargarAplicacion(inicial);
+    contexto.confirm = () => true;
+    contexto.mostrarNotificacion = () => {};
+    contexto.recalcularStocksFecha('2026-12-14');
+    const guardados = datos();
+    assert.deepEqual(guardados.produccion['2026-12-14'].inventarioBolas, {});
+    assert.equal(guardados.produccion['2026-12-14'].stockArrastrado, true);
+    assert.equal(guardados.produccion['2026-12-14'].inventarioDesdeAmasado, undefined);
+    assert.deepEqual(guardados.produccion['2026-12-14'].stockRealBolas, { Grande: 5 });
+    assert.match(container.innerHTML, /actualizarStockRealBola\('2026-12-14', 'Grande'/);
+    assert.deepEqual(guardados.produccion['2026-12-13'], inicial.produccion['2026-12-13']);
+    assert.deepEqual(errores, []);
+});
+
+test('cancelar el recálculo no modifica los datos', () => {
+    const inicial = datosEjemplo();
+    const { contexto, datos } = cargarAplicacion(inicial);
+    contexto.confirm = () => false;
+    contexto.recalcularStocksFecha('2026-12-14');
+    assert.deepEqual(datos(), inicial);
+});

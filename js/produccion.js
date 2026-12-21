@@ -129,7 +129,7 @@ function aplicarArrastreStockReal(datos, fecha, stockBase) {
 function obtenerStockBolasInicial(datos, fecha) {
     const produccion = obtenerProduccionDia(datos, fecha);
 
-    if (produccion.inventarioBolas && Object.keys(produccion.inventarioBolas).length > 0) {
+    if (produccion.inventarioBolas && (produccion.stockArrastrado || Object.keys(produccion.inventarioBolas).length > 0)) {
         if (!produccion.stockArrastrado) {
             const r = aplicarArrastreStockReal(datos, fecha, produccion.inventarioBolas);
             produccion.stockArrastrado = true;
@@ -166,6 +166,31 @@ function obtenerStockBolasInicial(datos, fecha) {
     }
 
     return {};
+}
+
+function recalcularStocksFecha(fecha) {
+    if (!confirm('⚠️ ¿Recalcular los stocks de esta fecha? Esto no afecta a días anteriores ni a conteos futuros.')) return;
+
+    const datos = cargarDatos();
+    const produccion = obtenerProduccionDia(datos, fecha);
+    const orden = buscarOrdenAmasadoPorFechaUsoSeguro(datos, fecha);
+    if (orden && typeof obtenerStockBolasDeOrden !== 'function') {
+        mostrarNotificacion('❌ No se puede calcular el stock de la orden de amasado', 'error');
+        return;
+    }
+
+    const base = orden ? obtenerStockBolasDeOrden(orden) : {};
+    produccion.inventarioBolas = aplicarArrastreStockReal(datos, fecha, base).stock;
+    produccion.stockArrastrado = true;
+    if (orden) {
+        produccion.inventarioDesdeAmasado = true;
+    } else {
+        delete produccion.inventarioDesdeAmasado;
+    }
+
+    guardarDatos(datos);
+    renderizarProduccion(fecha);
+    mostrarNotificacion('✅ Stocks recalculados', 'success');
 }
 
 function actualizarStockRealBola(fecha, tipo, valor) {
@@ -253,7 +278,10 @@ function calcularConsumoBolas(datos, fecha) {
 function calcularEstadoStockBolas(datos, fecha) {
     const inicial = obtenerStockBolasInicial(datos, fecha);
     const consumo = calcularConsumoBolas(datos, fecha);
-    const tipos = new Set([...Object.keys(inicial), ...Object.keys(consumo)]);
+    const tipos = new Set([
+        ...Object.keys(inicial), ...Object.keys(consumo),
+        ...Object.keys(datos.produccion[fecha].stockRealBolas || {})
+    ]);
 
     const resultado = [];
     tipos.forEach(tipo => {
@@ -588,6 +616,7 @@ function renderizarProduccion(fechaParam) {
 
                     <div class="vista-header" style="margin-top: 20px;">
                         <h3>🍕 Stock de Bolas</h3>
+                        <button class="btn btn-secondary btn-sm" onclick="recalcularStocksFecha('${fecha}')">🔄 Recalcular stocks</button>
                     </div>
                     <div class="tabla-container">
                         <table id="tabla-stock-bolas">

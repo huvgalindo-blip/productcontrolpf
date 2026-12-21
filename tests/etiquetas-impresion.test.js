@@ -43,6 +43,8 @@ test('la vista previa y la impresión usan la misma etiqueta horizontal de dos c
     assert.match(vista, /overflow-x:auto/);
     assert.match(vista, /columnas-etiqueta/);
     assert.ok(vista.includes(contexto.escaparHTML(estilos)));
+    assert.match(estilos, /html, body \{ width: 80mm; height: 68mm; margin: 0; padding: 0;/);
+    assert.doesNotMatch(estilos, /transform\s*:\s*rotate|writing-mode\s*:/i);
     assert.match(estilos, /\.etiqueta \{ width: 80mm; height: 68mm; box-sizing: border-box; padding: 1\.5mm; overflow: hidden;/);
     assert.match(estilos, /grid-template-columns: minmax\(0, 55fr\) minmax\(0, 45fr\); gap: 1mm/);
     assert.match(estilos, /\.logo \{ width: 18mm; max-width: 40%; height: 4mm; max-height: 4mm; flex: 0 1 18mm;/);
@@ -56,6 +58,12 @@ test('la vista previa y la impresión usan la misma etiqueta horizontal de dos c
     ventana.onload();
     assert.equal(ventana.impresa, true);
     assert.equal(datos.historialEtiquetas.length, 1);
+});
+
+test('la vista previa vacía conserva las dimensiones horizontales', () => {
+    const { contexto, datos } = cargarEtiquetas();
+    datos.productos = [];
+    assert.match(contexto.renderizarVistaPreviaEtiqueta(datos), /width: 80mm; height: 68mm; box-sizing: border-box;/);
 });
 
 test('bloquea la impresión y avisa en la vista previa si el contenido se desborda', () => {

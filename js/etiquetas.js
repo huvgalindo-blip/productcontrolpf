@@ -253,7 +253,7 @@ function renderizarVistaPreviaEtiqueta(datos) {
     const e = estadoFormularioEtiqueta;
     const productos = (typeof obtenerProductosActivos === 'function' ? obtenerProductosActivos(datos) : []).map(asegurarFichaTecnicaProducto);
     const producto = productos.find(p => p.id === e.productoId);
-    if (!producto) return `<div style="width: 340px; height: 280px; border: 1px dashed #ccc; display: flex; align-items: center; justify-content: center; color: #999; text-align: center;">Selecciona un producto</div>`;
+    if (!producto) return `<div style="width: 80mm; height: 68mm; box-sizing: border-box; border: 1px dashed #ccc; display: flex; align-items: center; justify-content: center; color: #999; text-align: center;">Selecciona un producto</div>`;
 
     const documento = `<!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><style>${estilosEtiqueta()}</style></head><body>${renderizarEtiquetaParaImpresion(e, producto)}</body></html>`;
     return `
@@ -278,7 +278,7 @@ function comprobarVistaPreviaEtiqueta(iframe) {
 function estilosEtiqueta() {
     return `
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 80mm; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        html, body { width: 80mm; height: 68mm; margin: 0; padding: 0; font-family: Arial, sans-serif; color: #000; background: #fff; }
         .etiqueta { width: 80mm; height: 68mm; box-sizing: border-box; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .etiqueta:last-child { break-after: auto; page-break-after: auto; }
         .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 6pt; line-height: 1.05; overflow-wrap: anywhere; }

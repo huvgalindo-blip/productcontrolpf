@@ -486,6 +486,7 @@ function renderizarProduccion(fechaParam) {
                             <div>
                                 <button class="btn btn-primary btn-sm" onclick="añadirFilaPedido()">➕ Añadir fila</button>
                                 <button class="btn btn-secondary btn-sm" onclick="limpiarPedidosFinalizados()" style="margin-left: 5px;">🧹 Limpiar finalizados</button>
+                                <button class="btn btn-danger btn-sm" onclick="limpiarProduccionDePrueba()" style="margin-left: 5px;">🧹 Limpiar producción de prueba</button>
                             </div>
                         </div>
                         <table id="tabla-pedidos">
@@ -995,6 +996,22 @@ function eliminarFilaPedido(index) {
         renderizarProduccion(fecha);
         mostrarNotificacion('✅ Fila eliminada', 'success');
     }
+}
+
+function limpiarProduccionDePrueba() {
+    if (!confirm('⚠️ ¿Limpiar TODA la producción de prueba? Se borrarán pedidos, inventarios, stock real y amasados aplicados. NO se borran clientes, productos, tipos de bola ni configuración.')) return;
+    if (!confirm('⚠️ ¿Estás COMPLETAMENTE seguro? Esta acción no se puede deshacer.')) return;
+
+    const datos = cargarDatos();
+    datos.produccion = {};
+    Object.values(datos.ordenesAmasado || {}).forEach(orden => {
+        orden.aplicadoAProduccion = false;
+        delete orden.aplicadoEn;
+    });
+
+    guardarDatos(datos);
+    renderizarProduccion();
+    mostrarNotificacion('✅ Producción de prueba limpiada correctamente', 'success');
 }
 
 function limpiarPedidosFinalizados() {

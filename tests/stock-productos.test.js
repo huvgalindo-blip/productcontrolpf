@@ -231,3 +231,70 @@ test('cancelar el recálculo no modifica los datos', () => {
     contexto.recalcularStocksFecha('2026-12-14');
     assert.deepEqual(datos(), inicial);
 });
+
+test('cancelar cualquiera de las confirmaciones no modifica los datos', () => {
+    for (const respuestas of [[false], [true, false]]) {
+        const inicial = datosEjemplo();
+        const { contexto, datos } = cargarAplicacion(inicial);
+        const mensajes = [];
+        contexto.confirm = mensaje => {
+            mensajes.push(mensaje);
+            return respuestas[mensajes.length - 1];
+        };
+        contexto.limpiarProduccionDePrueba();
+        assert.equal(mensajes.length, respuestas.length);
+        assert.deepEqual(datos(), inicial);
+    }
+});
+
+test('limpia toda la producción, conserva el histórico y permite volver a trabajar', () => {
+    const inicial = datosEjemplo();
+    inicial.clientes = [{ id: 1, nombre: 'Cliente', activo: true }];
+    inicial.tiposBola = { Grande: { peso: 300 } };
+    inicial.configuracion = { costeManoObraHora: 22 };
+    inicial.recetasMasa = { receta: { nombre: 'Masa' } };
+    inicial.ordenesAmasado = {
+        '2026-12-13': {
+            fechaUso: '2026-12-14', aplicadoAProduccion: true, aplicadoEn: '2026-12-13',
+            lineas: [{ tipoBola: 'Grande', peso: 300, tipoCaja: 'Grande', cajas: 2, bolasPorCaja: 10, total: 20 }]
+        },
+        '2026-12-14': { fechaUso: '2026-12-15', aplicadoAProduccion: false, aplicadoEn: 'antiguo', lineas: [] }
+    };
+    const { contexto, container, datos, errores } = cargarAplicacion(inicial);
+    const mensajes = [];
+    const avisos = [];
+    contexto.confirm = mensaje => { mensajes.push(mensaje); return true; };
+    contexto.mostrarNotificacion = (mensaje, tipo) => avisos.push({ mensaje, tipo });
+    contexto.renderizarProduccion('2026-12-14');
+    assert.match(container.innerHTML, /onclick="limpiarProduccionDePrueba\(\)"/);
+
+    contexto.limpiarProduccionDePrueba();
+    const guardados = datos();
+    assert.deepEqual(mensajes, [
+        '⚠️ ¿Limpiar TODA la producción de prueba? Se borrarán pedidos, inventarios, stock real y amasados aplicados. NO se borran clientes, productos, tipos de bola ni configuración.',
+        '⚠️ ¿Estás COMPLETAMENTE seguro? Esta acción no se puede deshacer.'
+    ]);
+    assert.deepEqual(guardados.produccion, {
+        '2026-12-14': { inventarioInicial: {}, horasTrabajadas: 0, pedidos: [] }
+    });
+    for (const clave of ['clientes', 'productos', 'tiposBola', 'configuracion', 'recetasMasa']) {
+        assert.deepEqual(guardados[clave], inicial[clave]);
+    }
+    for (const fecha of Object.keys(inicial.ordenesAmasado)) {
+        const esperada = { ...inicial.ordenesAmasado[fecha], aplicadoAProduccion: false };
+        delete esperada.aplicadoEn;
+        assert.deepEqual(guardados.ordenesAmasado[fecha], esperada);
+    }
+    assert.deepEqual(avisos.at(-1), { mensaje: '✅ Producción de prueba limpiada correctamente', tipo: 'success' });
+    contexto.añadirFilaPedido();
+    assert.equal(datos().produccion['2026-12-14'].pedidos.length, 1);
+
+    vm.runInContext(fs.readFileSync(path.join(root, 'js', 'amasado.js'), 'utf8'), contexto);
+    contexto.document.getElementById = id => id === 'fecha-amasado' ? { value: '2026-12-13' } : container;
+    contexto.renderizarOrdenAmasado = () => {};
+    contexto.aplicarOrdenAProduccionUI();
+    assert.equal(datos().ordenesAmasado['2026-12-13'].aplicadoAProduccion, true);
+    assert.deepEqual(datos().produccion['2026-12-14'].inventarioBolas, { Grande: 20 });
+    assert.equal(datos().produccion['2026-12-14'].pedidos.length, 1);
+    assert.deepEqual(errores, []);
+});

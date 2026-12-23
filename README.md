@@ -14,3 +14,16 @@ En Stock de Bolas, «Recalcular stocks» reconstruye el stock inicial de la fech
 ## Etiquetas por país
 
 Configura en cada producto las unidades por paquete para calcular las etiquetas. En Producción se suman primero las unidades pedidas por país y producto y se redondean los paquetes hacia arriba. Los productos antiguos o sin tamaño de paquete válido usan una unidad por etiqueta.
+
+## Migración de clientes
+
+Con Node.js 18 o posterior, configura `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (o `SUPABASE_ANON_KEY` con permisos suficientes). La tabla de destino debe existir y tener una clave única en `codigo_listado`. Por defecto se usa `clientes`; para usar la tabla de `migrations/20261223_create_clientes_reordenados.sql`, configura `CLIENTES_TABLA=clientes_reordenados`.
+
+```sh
+node scripts/migrar-clientes-reordenados.js NuevaBBDD.csv --dry-run
+node scripts/migrar-clientes-reordenados.js NuevaBBDD.csv
+```
+
+El CSV debe estar en UTF-8 y separado por comas o punto y coma. Para archivos CP850, añade `--cp850` y asegúrate de tener instalado `iconv`. Los códigos duplicados detienen la operación para evitar asignaciones ambiguas.
+
+Se migran los clientes de `app_data.data.clientes` y se buscan sus datos PS por código en el CSV; las filas que solo aparecen en el CSV no se insertan. Si no hay coincidencia, se escriben valores PS nulos, incluso si ya existían valores en la tabla. El resumen de inserciones y actualizaciones se calcula antes de escribir y puede variar si hay cambios concurrentes. Los lotes no son transaccionales: un error puede dejar lotes anteriores aplicados.

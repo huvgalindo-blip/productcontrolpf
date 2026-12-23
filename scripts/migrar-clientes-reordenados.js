@@ -1,167 +1,213 @@
 #!/usr/bin/env node
+'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://lrwrspbfjxjnokjbylic.supabase.co';
-const SUPABASE_KEY =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O';
-const CSV_FILE = process.env.CLIENTES_REORDENADOS_FILE ||
-    path.join(process.cwd(), 'data', 'clientes-reordenados.csv');
-const DRY_RUN = process.argv.includes('--dry-run');
+const COLUMNAS = [
+    'Código Listado', 'Descripción Listado', 'ID Cliente PS',
+    'Nombre PS', 'Email PS', 'Localidad PS', 'País'
+];
 
-function leerCsv(texto) {
+function leerCsv(texto, separador) {
     const filas = [];
     let fila = [];
     let campo = '';
     let entreComillas = false;
+    let comillaCerrada = false;
 
-    for (let i = 0; i < texto.length; i++) {
-        const caracter = texto[i];
-        if (caracter === '"') {
-            if (entreComillas && texto[i + 1] === '"') {
-                campo += '"';
-                i++;
-            } else {
-                entreComillas = !entreComillas;
-            }
-        } else if (caracter === ',' && !entreComillas) {
-            fila.push(campo);
-            campo = '';
-        } else if ((caracter === '\n' || caracter === '\r') && !entreComillas) {
-            if (caracter === '\r' && texto[i + 1] === '\n') i++;
-            fila.push(campo);
-            if (fila.some(valor => valor.trim() !== '')) filas.push(fila);
-            fila = [];
-            campo = '';
-        } else {
-            campo += caracter;
-        }
-    }
-
-    if (campo !== '' || fila.length > 0) {
+    function terminarFila() {
         fila.push(campo);
         if (fila.some(valor => valor.trim() !== '')) filas.push(fila);
+        fila = [];
+        campo = '';
+        comillaCerrada = false;
     }
 
-    if (filas.length < 2) return [];
-    const encabezados = filas.shift().map(valor => valor.trim());
-    return filas.map(valores => Object.fromEntries(
-        encabezados.map((encabezado, indice) => [encabezado, (valores[indice] || '').trim()])
-    ));
-}
-
-function normalizarFilaCsv(fila) {
-    const codigo = fila['Código Listado'] || fila.codigo_listado;
-    if (!codigo) return null;
-    const id = fila['ID Cliente PS'] || fila.id_cliente_ps;
-    return {
-        codigo_listado: String(codigo).trim(),
-        descripcion_listado: String(fila['Descripción Listado'] || fila.descripcion_listado || '').trim() || null,
-        id_cliente_ps: id && /^\d+$/.test(String(id).trim()) ? Number(String(id).trim()) : null,
-        nombre_ps: String(fila['Nombre PS'] || fila.nombre_ps || '').trim() || null,
-        email_ps: String(fila['Email PS'] || fila.email_ps || '').trim() || null,
-        localidad_ps: String(fila['Localidad PS'] || fila.localidad_ps || '').trim() || null,
-        pais: String(fila.País || fila.pais || 'España').trim() || 'España'
-    };
-}
-
-async function consultarSupabase(ruta, opciones = {}) {
-    const respuesta = await fetch(`${SUPABASE_URL}/rest/v1/${ruta}`, {
-        ...opciones,
-        headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-            'Content-Type': 'application/json',
-            ...(opciones.headers || {})
+    for (let i = 0; i < texto.length; i++) {
+        const c = texto[i];
+        if (entreComillas) {
+            if (c === '"' && texto[i + 1] === '"') {
+                campo += '"';
+                i++;
+            } else if (c === '"') {
+                entreComillas = false;
+                comillaCerrada = true;
+            } else {
+                campo += c;
+            }
+        } else if (c === '"') {
+            if (campo !== '' || comillaCerrada) throw new Error('CSV inválido: comilla inesperada.');
+            entreComillas = true;
+        } else if (c === separador) {
+            fila.push(campo);
+            campo = '';
+            comillaCerrada = false;
+        } else if (c === '\r' || c === '\n') {
+            if (c === '\r' && texto[i + 1] === '\n') i++;
+            terminarFila();
+        } else if (comillaCerrada) {
+            throw new Error('CSV inválido: caracteres después de una comilla de cierre.');
+        } else {
+            campo += c;
         }
-    });
-
-    if (!respuesta.ok) {
-        throw new Error(`Supabase ${respuesta.status}: ${await respuesta.text()}`);
     }
-    const texto = await respuesta.text();
-    return texto ? JSON.parse(texto) : null;
+    if (entreComillas) throw new Error('CSV inválido: falta una comilla de cierre.');
+    if (campo !== '' || fila.length || comillaCerrada) terminarFila();
+    if (!filas.length) throw new Error('El CSV está vacío.');
+
+    const encabezados = filas.shift().map(valor => valor.trim());
+    if (new Set(encabezados).size !== encabezados.length ||
+        COLUMNAS.some(nombre => !encabezados.includes(nombre))) {
+        throw new Error('El CSV no contiene los encabezados requeridos o contiene duplicados.');
+    }
+    return filas.map((valores, indice) => {
+        if (valores.length !== encabezados.length) {
+            throw new Error(`Número incorrecto de columnas en el registro CSV ${indice + 1}.`);
+        }
+        return Object.fromEntries(encabezados.map((nombre, i) => [nombre, valores[i].trim()]));
+    });
+}
+
+function textoOpcional(valor) {
+    if (valor == null) return null;
+    if (typeof valor !== 'string' && typeof valor !== 'number') {
+        throw new Error('Se encontró un valor de cliente que no es texto ni número.');
+    }
+    return String(valor).trim() || null;
+}
+
+function idPrestaShop(valor, codigo) {
+    if (!valor) return null;
+    const numero = Number(valor);
+    if (!/^\d+$/.test(valor) || !Number.isInteger(numero) || numero > 2147483647) {
+        throw new Error(`ID Cliente PS inválido para el código ${codigo}.`);
+    }
+    return numero;
 }
 
 async function main() {
-    if (!fs.existsSync(CSV_FILE)) {
-        throw new Error(`No existe el CSV reordenado: ${CSV_FILE}`);
+    const argumentos = process.argv.slice(2);
+    const dryRun = argumentos.includes('--dry-run');
+    const cp850 = argumentos.includes('--cp850');
+    const archivos = argumentos.filter(arg => arg !== '--dry-run' && arg !== '--cp850');
+    if (archivos.length > 1 || archivos.some(arg => arg.startsWith('--'))) {
+        throw new Error('Uso: node scripts/migrar-clientes-reordenados.js [archivo.csv] [--dry-run] [--cp850]');
     }
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+    const tabla = process.env.CLIENTES_TABLA || 'clientes';
+    if (!url || !key) throw new Error('Faltan SUPABASE_URL y una clave de Supabase.');
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(tabla)) throw new Error('CLIENTES_TABLA no es válida.');
 
-    const filasCsv = leerCsv(fs.readFileSync(CSV_FILE, 'utf8'))
-        .map(normalizarFilaCsv)
-        .filter(Boolean);
-    if (filasCsv.length === 0) throw new Error('El CSV reordenado no contiene filas.');
-
-    const filasPorCodigo = new Map();
+    const archivo = path.resolve(archivos[0] || 'NuevaBBDD.csv');
+    const bytes = cp850
+        ? execFileSync('iconv', ['-f', 'CP850', '-t', 'UTF-8', archivo], { maxBuffer: 50 * 1024 * 1024 })
+        : fs.readFileSync(archivo);
+    const texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
+    const cabecera = texto.split(/\r?\n/, 1)[0];
+    const separador = cabecera.includes(';') ? ';' : ',';
+    const filasCsv = leerCsv(texto, separador);
+    const csvPorCodigo = new Map();
+    let omitidos = 0;
     for (const fila of filasCsv) {
-        if (filasPorCodigo.has(fila.codigo_listado)) {
-            throw new Error(`Código Listado duplicado en el CSV: ${fila.codigo_listado}`);
+        const codigo = fila['Código Listado'];
+        if (!codigo) {
+            omitidos++;
+            continue;
         }
-        filasPorCodigo.set(fila.codigo_listado, fila);
+        if (csvPorCodigo.has(codigo)) throw new Error(`Código duplicado en el CSV: ${codigo}`);
+        csvPorCodigo.set(codigo, fila);
     }
 
-    const appData = await consultarSupabase('app_data?id=eq.1&select=data');
-    const clientes = Array.isArray(appData?.[0]?.data?.clientes)
-        ? appData[0].data.clientes
-        : [];
-
-    const clientesPorCodigo = new Map();
-    for (const cliente of clientes) {
-        const codigo = String(cliente?.codigo ?? '').trim();
-        if (!codigo) continue;
-        if (!clientesPorCodigo.has(codigo)) {
-            clientesPorCodigo.set(codigo, cliente);
-        }
+    async function consultar(recurso, parametros = {}, opciones = {}) {
+        const destino = new URL(recurso, url.replace(/\/+$/, '') + '/rest/v1/');
+        for (const [nombre, valor] of Object.entries(parametros)) destino.searchParams.set(nombre, String(valor));
+        const respuesta = await fetch(destino, {
+            ...opciones,
+            headers: {
+                apikey: key,
+                Authorization: `Bearer ${key}`,
+                'Content-Type': 'application/json',
+                ...opciones.headers
+            }
+        });
+        const cuerpo = await respuesta.text();
+        if (!respuesta.ok) throw new Error(`Supabase respondió ${respuesta.status}: ${cuerpo}`);
+        return cuerpo ? JSON.parse(cuerpo) : null;
     }
 
+    const appData = await consultar('app_data', { id: 'eq.1', select: 'data' });
+    if (!Array.isArray(appData) || appData.length !== 1 || !Array.isArray(appData[0]?.data?.clientes)) {
+        throw new Error('No se encontró app_data.id=1 con data.clientes como lista.');
+    }
     const registros = [];
-    const codigos = new Set([
-        ...clientesPorCodigo.keys(),
-        ...filasPorCodigo.keys()
-    ]);
-
-    for (const codigo of codigos) {
-        const antiguo = clientesPorCodigo.get(codigo);
-        const reordenado = filasPorCodigo.get(codigo);
+    const codigosJson = new Set();
+    let sinCsv = 0;
+    for (const cliente of appData[0].data.clientes) {
+        if (!cliente || typeof cliente !== 'object' || Array.isArray(cliente)) {
+            throw new Error('Se encontró un cliente JSON inválido.');
+        }
+        const codigo = textoOpcional(cliente.codigo);
+        if (!codigo) {
+            omitidos++;
+            continue;
+        }
+        if (codigosJson.has(codigo)) throw new Error(`Código duplicado en app_data: ${codigo}`);
+        codigosJson.add(codigo);
+        const csv = csvPorCodigo.get(codigo);
+        if (!csv) sinCsv++;
         registros.push({
             codigo_listado: codigo,
-            descripcion_listado: reordenado?.descripcion_listado ||
-                String(antiguo?.nombre ?? antiguo?.descripcion ?? '').trim() || null,
-            id_cliente_ps: reordenado?.id_cliente_ps ?? null,
-            nombre_ps: reordenado?.nombre_ps ?? null,
-            email_ps: reordenado?.email_ps ?? null,
-            localidad_ps: reordenado?.localidad_ps ?? null,
-            pais: reordenado?.pais || String(antiguo?.pais ?? '').trim() || 'España'
+            descripcion_listado: textoOpcional(cliente.nombre) || textoOpcional(csv?.['Descripción Listado']),
+            id_cliente_ps: csv ? idPrestaShop(csv['ID Cliente PS'], codigo) : null,
+            nombre_ps: textoOpcional(csv?.['Nombre PS']),
+            email_ps: textoOpcional(csv?.['Email PS']),
+            localidad_ps: textoOpcional(csv?.['Localidad PS']),
+            pais: textoOpcional(cliente.pais) || textoOpcional(csv?.['País'])
         });
     }
 
-    console.log(`Clientes actuales app_data: ${clientesPorCodigo.size}`);
-    console.log(`Clientes del CSV reordenado: ${filasPorCodigo.size}`);
-    console.log(`Registros finales a sincronizar: ${registros.length}`);
-    console.log(`Sin coincidencia en CSV: ${registros.filter(r => !filasPorCodigo.has(r.codigo_listado)).length}`);
-
-    if (DRY_RUN) {
-        console.log(JSON.stringify(registros.slice(0, 5), null, 2));
-        return;
+    const existentes = new Set();
+    let offset = 0;
+    while (true) {
+        const pagina = await consultar(tabla, {
+            select: 'codigo_listado', order: 'codigo_listado.asc', limit: 500, offset
+        });
+        if (!Array.isArray(pagina)) throw new Error('La respuesta de la tabla de clientes no es una lista.');
+        if (!pagina.length) break;
+        for (const fila of pagina) existentes.add(fila.codigo_listado);
+        offset += pagina.length;
     }
 
-    await consultarSupabase('clientes_reordenados?on_conflict=codigo_listado', {
-        method: 'POST',
-        headers: {
-            Prefer: 'resolution=merge-duplicates',
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(registros)
-    });
-
-    console.log(`Sincronización completada: ${registros.length} clientes.`);
+    let insertados = 0;
+    let actualizados = 0;
+    for (let i = 0; i < registros.length; i += 500) {
+        const lote = registros.slice(i, i + 500);
+        if (!dryRun) {
+            await consultar(tabla, { on_conflict: 'codigo_listado' }, {
+                method: 'POST',
+                headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+                body: JSON.stringify(lote)
+            });
+        }
+        for (const registro of lote) {
+            if (existentes.has(registro.codigo_listado)) actualizados++;
+            else insertados++;
+        }
+    }
+    const soloCsv = [...csvPorCodigo.keys()].filter(codigo => !codigosJson.has(codigo)).length;
+    console.log(dryRun ? 'Simulación terminada; no se escribió ningún dato.' : 'Migración terminada.');
+    console.log(`Insertados${dryRun ? ' previstos' : ''}: ${insertados}`);
+    console.log(`Actualizados${dryRun ? ' previstos' : ''}: ${actualizados}`);
+    console.log(`Omitidos por falta de código: ${omitidos}`);
+    console.log(`Clientes JSON sin coincidencia en CSV: ${sinCsv}`);
+    console.log(`Códigos solo en CSV, no migrados: ${soloCsv}`);
 }
 
 main().catch(error => {
-    console.error(error);
-    process.exit(1);
+    console.error(`Error: ${error.message}`);
+    console.error('Si hubo escrituras, pueden haberse aplicado lotes anteriores.');
+    process.exitCode = 1;
 });

@@ -176,6 +176,7 @@ function renderizarEtiquetas() {
                             <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
                                 <h4 style="margin-bottom: 10px;">👁️ Vista previa</h4>
                                 <div id="vista-previa-etiqueta">${renderizarVistaPreviaEtiqueta(datos)}</div>
+                                <p style="margin-top: 8px;">Para imprimir, comprueba en Chrome y en el controlador de la Zebra el tamaño personalizado de 80 × 68 mm (ancho × alto), sin márgenes y a escala 100 %. Verifica también la orientación horizontal y que no haya giros automáticos.</p>
                             </div>
                         </div>
                     </div>
@@ -418,6 +419,7 @@ function imprimirEtiquetaDirecto() {
                     idioma: e.idioma, formato: e.formato, copias: e.copias, generadoEn: new Date().toISOString()
                 });
                 ventana.focus();
+                console.warn('Chrome no permite comprobar el tamaño de papel seleccionado. Verifica en el diálogo de impresión y en el controlador de la Zebra el tamaño 80 × 68 mm (ancho × alto), la orientación horizontal, los márgenes y la escala.');
                 ventana.print();
                 mostrarNotificacion('🖨️ Abriendo diálogo...', 'info');
             } catch (error) {

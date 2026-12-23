@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 function cargarEtiquetas() {
     const avisos = [];
+    const advertencias = [];
     const datos = {
         productos: [{ id: 1, nombre: 'Pinsa', activo: true }],
         historialEtiquetas: []
@@ -28,15 +29,15 @@ function cargarEtiquetas() {
         mostrarNotificacion: (mensaje, tipo) => avisos.push({ mensaje, tipo }),
         escaparHTML: valor => String(valor ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
         window: { open: () => ventana },
-        console
+        console: { ...console, warn: mensaje => advertencias.push(mensaje) }
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'etiquetas.js'), 'utf8'), contexto);
     vm.runInContext(`estadoFormularioEtiqueta = { productoId: 1, formato: 'vertical', idioma: 'es', lote: 'L1', fechaProduccion: '2026-12-17', fechaCaducidad: '2027-01-05', copias: 2 };`, contexto);
-    return { contexto, datos, ventana, avisos };
+    return { contexto, datos, ventana, avisos, advertencias };
 }
 
 test('la vista previa y la impresión usan la misma etiqueta horizontal de dos columnas', () => {
-    const { contexto, datos, ventana } = cargarEtiquetas();
+    const { contexto, datos, ventana, advertencias } = cargarEtiquetas();
     const vista = contexto.renderizarVistaPreviaEtiqueta(datos);
     const estilos = contexto.estilosEtiqueta();
     assert.match(vista, /width:80mm; height:68mm/);
@@ -57,6 +58,7 @@ test('la vista previa y la impresión usan la misma etiqueta horizontal de dos c
     ventana.document.contenido = { scrollHeight: 200, clientHeight: 200, scrollWidth: 250, clientWidth: 250 };
     ventana.onload();
     assert.equal(ventana.impresa, true);
+    assert.match(advertencias[0], /Chrome no permite comprobar.*80 × 68 mm/);
     assert.equal(datos.historialEtiquetas.length, 1);
 });
 

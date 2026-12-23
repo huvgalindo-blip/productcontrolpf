@@ -17,13 +17,13 @@ Configura en cada producto las unidades por paquete para calcular las etiquetas.
 
 ## Migración de clientes
 
-Con Node.js 18 o posterior, configura `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (o `SUPABASE_ANON_KEY` con permisos suficientes). La tabla de destino debe existir y tener una clave única en `codigo_listado`. Por defecto se usa `clientes`; para usar la tabla de `migrations/20261223_create_clientes_reordenados.sql`, configura `CLIENTES_TABLA=clientes_reordenados`.
+Necesitas Node.js 18 o posterior, VS Code y un CSV corregido sin códigos duplicados. La tabla `clientes_reordenados` debe existir y tener una clave única en `codigo_listado`. El archivo SQL en `migrations/20261223_create_clientes_reordenados.sql` define la tabla, pero también modifica datos; el script no lo ejecuta ni crea la tabla.
 
-```sh
-node scripts/migrar-clientes-reordenados.js NuevaBBDD.csv --dry-run
-node scripts/migrar-clientes-reordenados.js NuevaBBDD.csv
-```
+1. Abre la carpeta del proyecto en VS Code. Duplica `.env.example` en la raíz y llama `.env` a la copia. Si no ves archivos que empiezan por punto, activa su visualización en el explorador.
+2. Edita `.env`: escribe la URL en `SUPABASE_URL`, la clave de servicio en `SUPABASE_SERVICE_ROLE_KEY`, `clientes_reordenados` en `CLIENTES_TABLA` y la ruta completa del CSV corregido en `CLIENTES_REORDENADOS_FILE`. Puedes poner valores entre comillas dobles; por ejemplo, `CLIENTES_REORDENADOS_FILE="C:\datos\clientes corregidos.csv"`. Guarda el archivo y no compartas ni subas la clave. `.env` está excluido de Git; esto no cifra el archivo.
+3. En VS Code abre la paleta con **Ctrl+Mayús+P** (macOS: **Cmd+Mayús+P**), elige **Tareas: Ejecutar tarea** y después **Clientes: simulación (CSV CP850)**. Revisa el resumen y los posibles errores en el panel de terminal. Esta tarea no escribe datos.
+4. Cuando estés conforme, ejecuta desde la misma opción la tarea **Clientes: migración real (CSV CP850)** y selecciona **CONFIRMAR**. Espera al resumen final; elegir **CANCELAR** no escribe datos.
 
-El CSV debe estar en UTF-8 y separado por comas o punto y coma. Para archivos CP850, añade `--cp850` y asegúrate de tener instalado `iconv`. Los códigos duplicados detienen la operación para evitar asignaciones ambiguas.
+Las tareas son para el CSV CP850 facilitado. El script también admite CSV UTF-8 separados por comas o punto y coma: para ellos, elimina `--cp850` de los argumentos de la tarea. Las variables de entorno ya definidas tienen prioridad sobre `.env`. Los códigos duplicados detienen la operación para evitar asignaciones ambiguas.
 
 Se migran los clientes de `app_data.data.clientes` y se buscan sus datos PS por código en el CSV; las filas que solo aparecen en el CSV no se insertan. Si no hay coincidencia, se escriben valores PS nulos, incluso si ya existían valores en la tabla. El resumen de inserciones y actualizaciones se calcula antes de escribir y puede variar si hay cambios concurrentes. Los lotes no son transaccionales: un error puede dejar lotes anteriores aplicados.

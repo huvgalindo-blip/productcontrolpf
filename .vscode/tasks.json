@@ -1,0 +1,30 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Clientes: simulación (CSV CP850)",
+            "type": "process",
+            "command": "node",
+            "args": ["scripts/migrar-clientes-reordenados.js", "--cp850", "--dry-run"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Clientes: migración real (CSV CP850)",
+            "type": "process",
+            "command": "node",
+            "args": ["scripts/migrar-clientes-reordenados.js", "--cp850", "--confirmar=${input:confirmarClientes}"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "confirmarClientes",
+            "type": "pickString",
+            "description": "La migración escribirá datos en Supabase. ¿Quieres continuar?",
+            "options": ["CANCELAR", "CONFIRMAR"],
+            "default": "CANCELAR"
+        }
+    ]
+}

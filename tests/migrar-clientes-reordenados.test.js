@@ -3,10 +3,11 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const test = require('node:test');
 
 const script = path.join(__dirname, '..', 'scripts', 'migrar-clientes-reordenados.js');
+const { cargarEntorno, decodificarCp850 } = require(script);
 const cabecera = 'Código Listado;Descripción Listado;ID Cliente PS;Nombre PS;Email PS;Localidad PS;País\n';
 
 async function preparar(t, csv, clientes, existentes = []) {
@@ -34,14 +35,15 @@ async function preparar(t, csv, clientes, existentes = []) {
     await new Promise(resolve => servidor.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => servidor.close(resolve)));
 
-    function ejecutar(...opciones) {
+    function ejecutarConEntorno(variables, pasarArchivo, ...opciones) {
         return new Promise((resolve, reject) => {
-            const proceso = spawn(process.execPath, [script, archivo, ...opciones], {
+            const proceso = spawn(process.execPath, [script, ...(pasarArchivo ? [archivo] : []), ...opciones], {
                 env: {
                     ...process.env,
                     SUPABASE_URL: `http://127.0.0.1:${servidor.address().port}`,
                     SUPABASE_SERVICE_ROLE_KEY: 'test',
-                    CLIENTES_TABLA: 'clientes_reordenados'
+                    CLIENTES_TABLA: 'clientes_reordenados',
+                    ...variables
                 }
             });
             let stdout = '';
@@ -52,7 +54,12 @@ async function preparar(t, csv, clientes, existentes = []) {
             proceso.on('close', codigo => resolve({ codigo, stdout, stderr }));
         });
     }
-    return { ejecutar, escrituras };
+    return {
+        ejecutar: (...opciones) => ejecutarConEntorno({}, true, ...opciones),
+        ejecutarConEntorno,
+        archivo,
+        escrituras
+    };
 }
 
 test('simula y luego migra por código, sin insertar filas exclusivas del CSV', async t => {
@@ -102,12 +109,58 @@ test('rechaza códigos CSV duplicados antes de escribir', async t => {
 
 test('lee CSV CP850 separado por punto y coma', async t => {
     const texto = cabecera + 'A;Descripción;1;José;;;España\n';
-    const csv = execFileSync('iconv', ['-f', 'UTF-8', '-t', 'CP850'], { input: texto });
+    const caracteres = { 'ó': 0xa2, 'í': 0xa1, 'ñ': 0xa4, 'é': 0x82 };
+    const csv = Buffer.from(Array.from(texto, c => caracteres[c] ?? c.charCodeAt(0)));
     const { ejecutar, escrituras } = await preparar(t, csv, [{ codigo: 'A', nombre: 'José' }]);
     const resultado = await ejecutar('--cp850');
     assert.equal(resultado.codigo, 0, resultado.stderr);
     assert.equal(escrituras[0].cuerpo[0].nombre_ps, 'José');
     assert.equal(escrituras[0].cuerpo[0].pais, 'España');
+});
+
+test('carga .env sin sobrescribir variables y conserva rutas y caracteres entrecomillados', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clientes-env-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const archivo = path.join(dir, '.env');
+    fs.writeFileSync(archivo,
+        '# comentario\nSUPABASE_URL=https://ejemplo.test\n' +
+        'SUPABASE_SERVICE_ROLE_KEY="clave#prueba"\n' +
+        'CLIENTES_REORDENADOS_FILE="C:\\datos\\clientes corregidos.csv"\n');
+    const entorno = { SUPABASE_URL: 'https://existente.test' };
+    cargarEntorno(archivo, entorno);
+    assert.deepEqual(entorno, {
+        SUPABASE_URL: 'https://existente.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'clave#prueba',
+        CLIENTES_REORDENADOS_FILE: 'C:\\datos\\clientes corregidos.csv'
+    });
+    fs.writeFileSync(archivo, 'SUPABASE_URL="sin cerrar\n');
+    assert.throws(() => cargarEntorno(archivo, {}), /Comillas inválidas/);
+});
+
+test('el mapa CP850 decodifica también caracteres no presentes en los encabezados', () => {
+    assert.equal(decodificarCp850(Buffer.from([0xb5, 0xc6, 0xd6, 0xe0, 0xe9])), 'ÁãÍÓÚ');
+});
+
+test('usa archivo por entorno y tabla predeterminada, y rechaza otro destino', async t => {
+    const csv = cabecera + 'A;Uno;1;Uno;;;España\n';
+    const { ejecutarConEntorno, archivo, escrituras } = await preparar(t, csv, [{ codigo: 'A' }]);
+    const opciones = { CLIENTES_TABLA: '', CLIENTES_REORDENADOS_FILE: archivo };
+    const resultado = await ejecutarConEntorno(opciones, false);
+    assert.equal(resultado.codigo, 0, resultado.stderr);
+    assert.equal(escrituras[0].url.pathname, '/rest/v1/clientes_reordenados');
+
+    const rechazado = await ejecutarConEntorno({ CLIENTES_TABLA: 'clientes' }, true);
+    assert.notEqual(rechazado.codigo, 0);
+    assert.match(rechazado.stderr, /debe ser clientes_reordenados/);
+    assert.equal(escrituras.length, 1);
+});
+
+test('cancelar la tarea no escribe datos', async t => {
+    const { ejecutar, escrituras } = await preparar(t, cabecera, []);
+    const resultado = await ejecutar('--confirmar=CANCELAR');
+    assert.notEqual(resultado.codigo, 0);
+    assert.match(resultado.stderr, /Migración cancelada/);
+    assert.equal(escrituras.length, 0);
 });
 
 test('rechaza encabezados y clientes JSON inválidos sin escribir', async t => {

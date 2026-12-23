@@ -3,12 +3,48 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
+const RAIZ = path.resolve(__dirname, '..');
 const COLUMNAS = [
     'Código Listado', 'Descripción Listado', 'ID Cliente PS',
     'Nombre PS', 'Email PS', 'Localidad PS', 'País'
 ];
+
+function cargarEntorno(archivo, entorno) {
+    if (!fs.existsSync(archivo)) return;
+    const lineas = fs.readFileSync(archivo, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+    for (const [indice, linea] of lineas.entries()) {
+        const contenido = linea.trim();
+        if (!contenido || contenido.startsWith('#')) continue;
+        const coincidencia = contenido.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+        if (!coincidencia) throw new Error(`Línea ${indice + 1} inválida en .env.`);
+        const [, nombre, valorOriginal] = coincidencia;
+        let valor = valorOriginal.trim();
+        if (valor.startsWith('"') || valor.startsWith("'")) {
+            const cierre = valor.indexOf(valor[0], 1);
+            if (cierre === -1 || !/^\s*(?:#.*)?$/.test(valor.slice(cierre + 1))) {
+                throw new Error(`Comillas inválidas en la línea ${indice + 1} de .env.`);
+            }
+            valor = valor.slice(1, cierre);
+        } else {
+            valor = valor.split('#', 1)[0].trim();
+        }
+        if (entorno[nombre] === undefined) entorno[nombre] = valor;
+    }
+}
+
+function decodificarCp850(bytes) {
+    const caracteres =
+        '\u00c7\u00fc\u00e9\u00e2\u00e4\u00e0\u00e5\u00e7\u00ea\u00eb\u00e8\u00ef\u00ee\u00ec\u00c4\u00c5' +
+        '\u00c9\u00e6\u00c6\u00f4\u00f6\u00f2\u00fb\u00f9\u00ff\u00d6\u00dc\u00f8\u00a3\u00d8\u00d7\u0192' +
+        '\u00e1\u00ed\u00f3\u00fa\u00f1\u00d1\u00aa\u00ba\u00bf\u00ae\u00ac\u00bd\u00bc\u00a1\u00ab\u00bb' +
+        '\u2591\u2592\u2593\u2502\u2524\u00c1\u00c2\u00c0\u00a9\u2563\u2551\u2557\u255d\u00a2\u00a5\u2510' +
+        '\u2514\u2534\u252c\u251c\u2500\u253c\u00e3\u00c3\u255a\u2554\u2569\u2566\u2560\u2550\u256c\u00a4' +
+        '\u00f0\u00d0\u00ca\u00cb\u00c8\u0131\u00cd\u00ce\u00cf\u2518\u250c\u2588\u2584\u00a6\u00cc\u2580' +
+        '\u00d3\u00df\u00d4\u00d2\u00f5\u00d5\u00b5\u00fe\u00de\u00da\u00db\u00d9\u00fd\u00dd\u00af\u00b4' +
+        '\u00ad\u00b1\u2017\u00be\u00b6\u00a7\u00f7\u00b8\u00b0\u00a8\u00b7\u00b9\u00b3\u00b2\u25a0\u00a0';
+    return Array.from(bytes, byte => byte < 128 ? String.fromCharCode(byte) : caracteres[byte - 128]).join('');
+}
 
 function leerCsv(texto, separador) {
     const filas = [];
@@ -88,24 +124,28 @@ function idPrestaShop(valor, codigo) {
 }
 
 async function main() {
+    cargarEntorno(path.join(RAIZ, '.env'), process.env);
     const argumentos = process.argv.slice(2);
     const dryRun = argumentos.includes('--dry-run');
     const cp850 = argumentos.includes('--cp850');
-    const archivos = argumentos.filter(arg => arg !== '--dry-run' && arg !== '--cp850');
+    const confirmaciones = argumentos.filter(arg => arg.startsWith('--confirmar='));
+    if (confirmaciones.length > 1 || (confirmaciones.length === 1 && confirmaciones[0] !== '--confirmar=CONFIRMAR')) {
+        throw new Error('Migración cancelada; no se ha escrito ningún dato.');
+    }
+    const archivos = argumentos.filter(arg => arg !== '--dry-run' && arg !== '--cp850' && !arg.startsWith('--confirmar='));
     if (archivos.length > 1 || archivos.some(arg => arg.startsWith('--'))) {
         throw new Error('Uso: node scripts/migrar-clientes-reordenados.js [archivo.csv] [--dry-run] [--cp850]');
     }
     const url = process.env.SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
-    const tabla = process.env.CLIENTES_TABLA || 'clientes';
+    const tabla = process.env.CLIENTES_TABLA || 'clientes_reordenados';
     if (!url || !key) throw new Error('Faltan SUPABASE_URL y una clave de Supabase.');
-    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(tabla)) throw new Error('CLIENTES_TABLA no es válida.');
+    if (tabla !== 'clientes_reordenados') throw new Error('CLIENTES_TABLA debe ser clientes_reordenados.');
 
-    const archivo = path.resolve(archivos[0] || 'NuevaBBDD.csv');
-    const bytes = cp850
-        ? execFileSync('iconv', ['-f', 'CP850', '-t', 'UTF-8', archivo], { maxBuffer: 50 * 1024 * 1024 })
-        : fs.readFileSync(archivo);
-    const texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
+    const archivo = path.resolve(RAIZ, archivos[0] || process.env.CLIENTES_REORDENADOS_FILE || 'NuevaBBDD.csv');
+    const bytes = fs.readFileSync(archivo);
+    const texto = (cp850 ? decodificarCp850(bytes) : new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+        .replace(/^\uFEFF/, '');
     const cabecera = texto.split(/\r?\n/, 1)[0];
     const separador = cabecera.includes(';') ? ';' : ',';
     const filasCsv = leerCsv(texto, separador);
@@ -206,8 +246,12 @@ async function main() {
     console.log(`Códigos solo en CSV, no migrados: ${soloCsv}`);
 }
 
-main().catch(error => {
-    console.error(`Error: ${error.message}`);
-    console.error('Si hubo escrituras, pueden haberse aplicado lotes anteriores.');
-    process.exitCode = 1;
-});
+if (require.main === module) {
+    main().catch(error => {
+        console.error(`Error: ${error.message}`);
+        console.error('Si hubo escrituras, pueden haberse aplicado lotes anteriores.');
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { cargarEntorno, decodificarCp850 };

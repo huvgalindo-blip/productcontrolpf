@@ -17,7 +17,15 @@ Configura en cada producto las unidades por paquete para calcular las etiquetas.
 
 ## Migración de clientes
 
-Necesitas Node.js 18 o posterior, VS Code y un CSV corregido sin códigos duplicados. La tabla `clientes_reordenados` debe existir y tener una clave única en `codigo_listado`. El archivo SQL en `migrations/20261223_create_clientes_reordenados.sql` define la tabla, pero también modifica datos; el script no lo ejecuta ni crea la tabla.
+Necesitas Node.js 18 o posterior y un CSV corregido sin códigos duplicados. La tabla `clientes_reordenados` debe existir y tener una clave única en `codigo_listado`. El archivo SQL en `migrations/20261223_create_clientes_reordenados.sql` define la tabla, pero también modifica datos; el script no lo ejecuta ni crea la tabla.
+
+### Windows: doble clic
+
+Descarga el CSV corregido UTF-8 en tu equipo. Con Node.js 18 o posterior instalado, abre la carpeta completa del proyecto y haz doble clic en `Migrar-clientes-Windows.bat`, situado en su raíz. Selecciona el CSV y escribe la clave de servicio cuando se solicite; no se muestra en pantalla ni se guarda en un archivo. Revisa el resumen de la simulación y escribe `SI` para ejecutar la migración real. Cualquier otra respuesta cancela la operación. La clave permanece temporalmente en la memoria del proceso y en el entorno del proceso de Node.
+
+### VS Code
+
+Para estas tareas necesitas VS Code.
 
 1. Abre la carpeta del proyecto en VS Code. Duplica `.env.example` en la raíz y llama `.env` a la copia. Si no ves archivos que empiezan por punto, activa su visualización en el explorador.
 2. Edita `.env`: escribe la URL en `SUPABASE_URL`, la clave de servicio en `SUPABASE_SERVICE_ROLE_KEY`, `clientes_reordenados` en `CLIENTES_TABLA` y la ruta completa del CSV corregido en `CLIENTES_REORDENADOS_FILE`. Puedes poner valores entre comillas dobles; por ejemplo, `CLIENTES_REORDENADOS_FILE="C:\datos\clientes corregidos.csv"`. Guarda el archivo y no compartas ni subas la clave. `.env` está excluido de Git; esto no cifra el archivo.

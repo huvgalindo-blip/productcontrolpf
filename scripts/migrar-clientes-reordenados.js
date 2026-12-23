@@ -200,12 +200,12 @@ async function main() {
         if (!csv) sinCsv++;
         registros.push({
             codigo_listado: codigo,
-            descripcion_listado: textoOpcional(cliente.nombre) || textoOpcional(csv?.['Descripción Listado']),
+            descripcion_listado: csv ? textoOpcional(csv['Descripción Listado']) : textoOpcional(cliente.nombre),
             id_cliente_ps: csv ? idPrestaShop(csv['ID Cliente PS'], codigo) : null,
             nombre_ps: textoOpcional(csv?.['Nombre PS']),
             email_ps: textoOpcional(csv?.['Email PS']),
             localidad_ps: textoOpcional(csv?.['Localidad PS']),
-            pais: textoOpcional(cliente.pais) || textoOpcional(csv?.['País'])
+            pais: csv ? textoOpcional(csv['País']) : textoOpcional(cliente.pais)
         });
     }
 
@@ -254,4 +254,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { cargarEntorno, decodificarCp850 };
+module.exports = { cargarEntorno, decodificarCp850, leerCsv };

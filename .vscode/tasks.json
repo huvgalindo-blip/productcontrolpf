@@ -2,6 +2,22 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "Clientes: simulación (CSV UTF-8)",
+            "type": "process",
+            "command": "node",
+            "args": ["scripts/migrar-clientes-reordenados.js", "--dry-run"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Clientes: migración real (CSV UTF-8)",
+            "type": "process",
+            "command": "node",
+            "args": ["scripts/migrar-clientes-reordenados.js", "--confirmar=${input:confirmarClientes}"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             "label": "Clientes: simulación (CSV CP850)",
             "type": "process",
             "command": "node",

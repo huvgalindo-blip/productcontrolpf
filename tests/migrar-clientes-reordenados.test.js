@@ -88,14 +88,32 @@ test('simula y luego migra por código, sin insertar filas exclusivas del CSV', 
     assert.equal(escrituras[0].url.searchParams.get('on_conflict'), 'codigo_listado');
     assert.deepEqual(escrituras[0].cuerpo, [
         {
-            codigo_listado: 'A', descripcion_listado: 'Nombre JSON', id_cliente_ps: 42,
-            nombre_ps: 'Nombre; PS', email_ps: 'a@example.test', localidad_ps: 'Madrid', pais: 'Portugal'
+            codigo_listado: 'A', descripcion_listado: 'CSV', id_cliente_ps: 42,
+            nombre_ps: 'Nombre; PS', email_ps: 'a@example.test', localidad_ps: 'Madrid', pais: 'España'
         },
         {
             codigo_listado: 'B', descripcion_listado: 'Sin CSV', id_cliente_ps: null,
             nombre_ps: null, email_ps: null, localidad_ps: null, pais: 'Italia'
         }
     ]);
+});
+
+test('importa CSV UTF-8 con comas, comillas escapadas y saltos de línea en campos', async t => {
+    const csv = '\uFEFFCódigo Listado,Descripción Listado,ID Cliente PS,Nombre PS,Email PS,Localidad PS,País\r\n' +
+        'A,"Descripción, ""especial""",42,"Nombre, PS",a@example.test,"BARQUEIRA, A\n(SANTO ANTONIO)",España\r\n';
+    const { ejecutar, escrituras } = await preparar(t, csv, [{ codigo: 'A', nombre: 'Otro', pais: 'Otro' }]);
+    const simulacion = await ejecutar('--dry-run');
+    assert.equal(simulacion.codigo, 0, simulacion.stderr);
+    assert.equal(escrituras.length, 0);
+    const resultado = await ejecutar();
+    assert.equal(resultado.codigo, 0, resultado.stderr);
+    assert.equal(escrituras[0].url.pathname, '/rest/v1/clientes_reordenados');
+    assert.equal(escrituras[0].url.searchParams.get('on_conflict'), 'codigo_listado');
+    assert.deepEqual(escrituras[0].cuerpo[0], {
+        codigo_listado: 'A', descripcion_listado: 'Descripción, "especial"', id_cliente_ps: 42,
+        nombre_ps: 'Nombre, PS', email_ps: 'a@example.test',
+        localidad_ps: 'BARQUEIRA, A\n(SANTO ANTONIO)', pais: 'España'
+    });
 });
 
 test('rechaza códigos CSV duplicados antes de escribir', async t => {

@@ -309,15 +309,18 @@ function getTextColorCat(cat) {
     return '#333';
 }
 
-function cambiarCategoriaRapida(id, nuevaCategoria) {
+async function cambiarCategoriaRapida(id, nuevaCategoria) {
     const datos = cargarDatos();
     if (!datos || !Array.isArray(datos.clientes)) return;
     const cliente = datos.clientes.find(c => c.id === id);
     if (cliente) {
-        cliente.categoria = nuevaCategoria;
-        cliente.ultimaModificacion = new Date().toISOString();
-        guardarDatos(datos);
-        mostrarNotificacion(`✅ Asignado a "${nuevaCategoria}"`, 'success');
+        try {
+            await guardarClienteSupabase({ ...cliente, categoria: nuevaCategoria, ultimaModificacion: new Date().toISOString() }, cliente.codigo);
+            mostrarNotificacion(`✅ Asignado a "${nuevaCategoria}"`, 'success');
+        } catch (error) {
+            console.error('Error guardando cliente:', error);
+            mostrarNotificacion('❌ No se pudo guardar el cliente', 'error');
+        }
         renderizarClientes();
     }
 }
@@ -410,7 +413,7 @@ function editarCliente(id) {
     document.getElementById('cliente-codigo').focus();
 }
 
-function guardarCliente() {
+async function guardarCliente() {
     const codigo = document.getElementById('cliente-codigo').value.trim();
     const nombre = document.getElementById('cliente-nombre').value.trim();
     const categoria = document.getElementById('cliente-categoria').value;
@@ -442,54 +445,57 @@ function guardarCliente() {
         observaciones: document.getElementById('cliente-observaciones')?.value.trim() || ''
     };
 
-    if (editandoId) {
-        const cliente = datos.clientes.find(c => c.id === parseInt(editandoId));
-        if (cliente) {
-            const duplicado = datos.clientes.find(c => c.codigo === codigo && c.id !== parseInt(editandoId));
-            if (duplicado) { mostrarNotificacion('❌ El código ya está en uso', 'error'); return; }
-            cliente.codigo = codigo;
-            cliente.nombre = nombre;
-            cliente.categoria = categoria;
-            Object.assign(cliente, camposExtra);
-            cliente.ultimaModificacion = new Date().toISOString();
-            guardarDatos(datos);
-            mostrarNotificacion('✅ Cliente actualizado', 'success');
-        }
-    } else {
-        const duplicado = datos.clientes.find(c => c.codigo === codigo);
-        if (duplicado) { mostrarNotificacion('❌ El código ya está en uso', 'error'); return; }
-        const nuevoCliente = Object.assign(crearClienteVacio(), {
-            id: generarId(datos.clientes), codigo, nombre, categoria, activo: true, fechaAlta: new Date().toISOString()
-        }, camposExtra);
-        datos.clientes.push(nuevoCliente);
-        guardarDatos(datos);
-        mostrarNotificacion('✅ Cliente añadido', 'success');
+    const id = editandoId ? Number(editandoId) : null;
+    const anterior = id === null ? null : datos.clientes.find(c => c.id === id);
+    if (id !== null && !anterior) {
+        mostrarNotificacion('❌ No se encontró el cliente', 'error');
+        return;
     }
-
-    cerrarFormularioCliente();
-    renderizarClientes();
+    if (datos.clientes.some(c => c.codigo === codigo && c.id !== id)) {
+        mostrarNotificacion('❌ El código ya está en uso', 'error');
+        return;
+    }
+    const cliente = Object.assign(crearClienteVacio(), anterior || {
+        id: Date.now() * 1000 + Math.floor(Math.random() * 1000),
+        activo: true, fechaAlta: new Date().toISOString()
+    }, { codigo, nombre, categoria, ultimaModificacion: new Date().toISOString() }, camposExtra);
+    try {
+        await guardarClienteSupabase(cliente, anterior?.codigo);
+        mostrarNotificacion(anterior ? '✅ Cliente actualizado' : '✅ Cliente añadido', 'success');
+        cerrarFormularioCliente();
+        renderizarClientes();
+    } catch (error) {
+        console.error('Error guardando cliente:', error);
+        mostrarNotificacion('❌ No se pudo guardar el cliente', 'error');
+    }
 }
 
-function eliminarCliente(id) {
+async function eliminarCliente(id) {
     const datos = cargarDatos();
     const cliente = (datos.clientes || []).find(c => c.id === id);
     if (!cliente || !confirm(`⚠️ ¿Desactivar a "${cliente.nombre}"?`)) return;
-    cliente.activo = false;
-    cliente.ultimaModificacion = new Date().toISOString();
-    guardarDatos(datos);
-    renderizarClientes();
-    mostrarNotificacion(`✅ Desactivado`, 'success');
+    try {
+        await guardarClienteSupabase({ ...cliente, activo: false, ultimaModificacion: new Date().toISOString() }, cliente.codigo);
+        renderizarClientes();
+        mostrarNotificacion('✅ Desactivado', 'success');
+    } catch (error) {
+        console.error('Error desactivando cliente:', error);
+        mostrarNotificacion('❌ No se pudo desactivar el cliente', 'error');
+    }
 }
 
-function reactivarCliente(id) {
+async function reactivarCliente(id) {
     const datos = cargarDatos();
     const cliente = (datos.clientes || []).find(c => c.id === id);
     if (!cliente) return;
-    cliente.activo = true;
-    cliente.ultimaModificacion = new Date().toISOString();
-    guardarDatos(datos);
-    renderizarClientes();
-    mostrarNotificacion(`✅ Reactivado`, 'success');
+    try {
+        await guardarClienteSupabase({ ...cliente, activo: true, ultimaModificacion: new Date().toISOString() }, cliente.codigo);
+        renderizarClientes();
+        mostrarNotificacion('✅ Reactivado', 'success');
+    } catch (error) {
+        console.error('Error reactivando cliente:', error);
+        mostrarNotificacion('❌ No se pudo reactivar el cliente', 'error');
+    }
 }
 
 function prepararImportacionCSV() {

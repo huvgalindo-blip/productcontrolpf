@@ -11,7 +11,16 @@ function crearAlmacen(datos) {
             getItem: () => valor,
             setItem: (_clave, nuevoValor) => { valor = nuevoValor; }
         },
-        console
+        console,
+        supabase: { createClient: () => ({
+            auth: { getSession: async () => ({ data: { session: {} }, error: null }) },
+            from: tabla => tabla === 'app_data' ? {
+                select: () => ({ eq: () => ({ single: async () => ({ data: { data: datos }, error: null }) }) }),
+                upsert: async () => ({ error: null })
+            } : {
+                select: () => ({ order: () => ({ range: async () => ({ data: [], error: null }) }) })
+            }
+        }) }
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'datos.js'), 'utf8'), contexto);
     return {

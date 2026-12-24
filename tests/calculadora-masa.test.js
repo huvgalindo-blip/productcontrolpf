@@ -20,6 +20,7 @@ function cargarAplicacion(datos) {
     for (const script of ['datos', 'utilidades', 'calculadoraMasa']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', `${script}.js`), 'utf8'), contexto);
     }
+    vm.runInContext('cargarDatos = () => asegurarEstructuraCompleta(JSON.parse(localStorage.getItem())); guardarDatos = datos => { localStorage.setItem("", JSON.stringify(datos)); return Promise.resolve(true); };', contexto);
     return { contexto, container, errores, datos: () => JSON.parse(guardados) };
 }
 

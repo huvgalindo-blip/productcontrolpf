@@ -1,15 +1,3 @@
-/**
- * ============================================================
- * MÓDULO: DATOS (v17 - Independencia Total de la Nube)
- * ============================================================
- * Estrategia:
- * - Al cargar la app, se pide a Supabase UNA VEZ y se guarda en memoria.
- * - A partir de ahí, la app trabaja con la memoria (localStorage).
- * - Al guardar, se guarda en memoria Y en Supabase (en segundo plano).
- * - La app NUNCA vuelve a pedir datos a Supabase hasta que se recarga.
- * ============================================================
- */
-
 const SUPABASE_URL = 'https://lrwrspbfjxjnokjbylic.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_sFdv8MtxMnlrOZcYLiOHVg_13U81n_O'; 
 const TABLA_DATOS = 'app_data';
@@ -20,6 +8,10 @@ let supabaseClient = null;
 let datosInicialesCargados = false;
 // Copia de respaldo por si localStorage no está disponible
 let datosEnMemoria = null;
+let clientesHistoricosAppData = [];
+let colaGuardados = Promise.resolve();
+let versionSesionDatos = 0;
+let usuarioSesionDatos = null;
 
 function obtenerEstructuraVacia() {
     return {
@@ -83,90 +75,147 @@ function inicializarSupabase() {
 // --- LECTURA SÍNCRONA (FUENTE DE VERDAD EN EJECUCIÓN: MEMORIA LOCAL) ---
 // Nunca consulta Supabase. Devuelve un objeto, no una Promesa.
 function cargarDatos() {
-    return asegurarEstructuraCompleta(cargarDatosLocales() || datosEnMemoria);
+    return asegurarEstructuraCompleta(datosEnMemoria);
 }
 
-// --- CARGA INICIAL DESDE SUPABASE (SOLO UNA VEZ, AL ARRANCAR) ---
+const CAMPOS_CLIENTE = {
+    id: 'id_app', codigo: 'codigo_listado', nombre: 'descripcion_listado',
+    categoria: 'categoria', razonSocial: 'razon_social', cif: 'cif',
+    direccion: 'direccion', poblacion: 'poblacion', pais: 'pais',
+    codigoPostal: 'codigo_postal', provincia: 'provincia', telefono: 'telefono',
+    movil: 'movil', email: 'email', personaContacto: 'persona_contacto',
+    diasPago: 'dias_pago', formaPago: 'forma_pago', descuento: 'descuento',
+    observaciones: 'observaciones', activo: 'activo', fechaAlta: 'fecha_alta',
+    ultimaModificacion: 'ultima_modificacion'
+};
+
+function clienteDesdeSupabase(fila) {
+    const id = Number(fila.id_app);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error('Hay clientes sin un id_app numérico válido.');
+    }
+    const anterior = clientesHistoricosAppData.find(c => c.id === id) || {};
+    const cliente = { ...anterior };
+    for (const [campo, columna] of Object.entries(CAMPOS_CLIENTE)) {
+        cliente[campo] = fila[columna] ?? anterior[campo] ?? null;
+    }
+    cliente.id = id;
+    cliente.nombre = cliente.nombre ?? fila.nombre_ps ?? '';
+    cliente.poblacion = cliente.poblacion ?? fila.localidad_ps ?? '';
+    cliente.email = cliente.email ?? fila.email_ps ?? '';
+    cliente.categoria = cliente.categoria || 'Envío 24 horas';
+    cliente.pais = cliente.pais || 'España';
+    cliente.activo = cliente.activo !== false;
+    return cliente;
+}
+
+function clienteParaSupabase(cliente) {
+    return Object.fromEntries(Object.entries(CAMPOS_CLIENTE).map(
+        ([campo, columna]) => [columna, cliente[campo] ?? null]
+    ));
+}
+
+async function cargarClientesSupabase(client) {
+    const filas = [];
+    const tamanoPagina = 1000;
+    for (let inicio = 0; ;) {
+        const { data, error } = await client.from('clientes_reordenados')
+            .select('*').order('codigo_listado').range(inicio, inicio + tamanoPagina - 1);
+        if (error) throw error;
+        if (!Array.isArray(data)) throw new Error('La respuesta de clientes no es válida.');
+        filas.push(...data);
+        if (data.length === 0) break;
+        inicio += data.length;
+    }
+    return filas;
+}
+
 async function cargarDatosIniciales() {
     if (datosInicialesCargados) return cargarDatos();
-
-    // Si es la primera vez, intentamos cargar de Supabase
     const client = inicializarSupabase();
-    if (client) {
-        try {
-            console.log('☁️ Cargando datos iniciales desde Supabase...');
-            const { data, error } = await client
-                .from(TABLA_DATOS)
-                .select('data')
-                .eq('id', ID_FIJO)
-                .single();
-
-            if (error && error.code !== 'PGRST116') throw error;
-
-            if (data && data.data) {
-                console.log('✅ Datos cargados desde Supabase. Guardando en memoria local.');
-                const datosNube = asegurarEstructuraCompleta(data.data);
-                if (migrarConfiguracionBolaPequena190(datosNube)) {
-                    await guardarDatos(datosNube);
-                } else {
-                    guardarDatosLocales(datosNube);
-                }
-                datosInicialesCargados = true;
-                return datosNube;
-            } else {
-                console.warn('⚠️ No hay datos en Supabase. Creando estructura inicial...');
-                const datosVacios = obtenerEstructuraVacia();
-                await guardarDatos(datosVacios);
-                datosInicialesCargados = true;
-                return datosVacios;
-            }
-        } catch (error) {
-            console.error('❌ Error cargando de Supabase. Usando caché local:', error);
-            let datosLocales = asegurarEstructuraCompleta(cargarDatosLocales());
-            if (migrarConfiguracionBolaPequena190(datosLocales)) await guardarDatos(datosLocales);
-            datosInicialesCargados = true;
-            return datosLocales;
-        }
+    if (!client) throw new Error('No se pudo inicializar Supabase.');
+    const { data: sesion, error: errorSesion } = await client.auth.getSession();
+    if (errorSesion) throw errorSesion;
+    if (!sesion.session) throw new Error('Es necesario iniciar sesión.');
+    usuarioSesionDatos = sesion.session.user?.id || null;
+    const versionSesion = versionSesionDatos;
+    const [{ data, error }, filasClientes] = await Promise.all([
+        client.from(TABLA_DATOS).select('data').eq('id', ID_FIJO).single(),
+        cargarClientesSupabase(client)
+    ]);
+    if (error) throw error;
+    if (versionSesion !== versionSesionDatos) throw new Error('La sesión se cerró durante la carga.');
+    if (!data || !data.data || typeof data.data !== 'object') {
+        throw new Error('No se encontró la fila de datos de la aplicación.');
     }
-    
-    // Si no hay cliente, usar local
-    let datosLocales = asegurarEstructuraCompleta(cargarDatosLocales());
-    if (migrarConfiguracionBolaPequena190(datosLocales)) await guardarDatos(datosLocales);
+    const datos = asegurarEstructuraCompleta(data.data);
+    clientesHistoricosAppData = datos.clientes;
+    if (filasClientes.length === 0 && clientesHistoricosAppData.length > 0) {
+        throw new Error('No se han podido leer los clientes reordenados; comprueba los permisos.');
+    }
+    const clientes = filasClientes.map(clienteDesdeSupabase);
+    if (new Set(clientes.map(c => c.id)).size !== clientes.length) {
+        throw new Error('Hay clientes con id_app duplicado.');
+    }
+    datos.clientes = clientes;
+    const migrado = migrarConfiguracionBolaPequena190(datos);
     datosInicialesCargados = true;
-    return datosLocales;
+    guardarDatosLocales(datos);
+    if (migrado) await guardarDatos(datos);
+    return datos;
 }
 
-// --- GUARDADO DE DATOS (MEMORIA + NUBE EN SEGUNDO PLANO) ---
-async function guardarDatos(datos) {
-    const datosSeguros = asegurarEstructuraCompleta(datos);
-    
-    // 1. Guardar SIEMPRE en memoria local primero (instantáneo)
-    guardarDatosLocales(datosSeguros);
-    
-    // 2. Enviar a Supabase en segundo plano (sin esperar)
-    const client = inicializarSupabase();
-    if (client) {
-        console.log('☁️ Guardando en Supabase (segundo plano)...');
-        client
-            .from(TABLA_DATOS)
-            .upsert({
-                id: ID_FIJO,
-                data: datosSeguros,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'id' })
-            .then(({ error }) => {
-                if (error) {
-                    console.error('❌ Error guardando en Supabase (segundo plano):', error);
-                } else {
-                    console.log('✅ Datos guardados en Supabase correctamente.');
-                }
-            })
-            .catch(error => {
-                console.error('❌ Error crítico guardando en Supabase (segundo plano):', error);
-            });
+function guardarDatos(datos) {
+    if (!datosInicialesCargados) {
+        console.error('No se pueden guardar datos antes de cargar la sesión.');
+        if (typeof mostrarNotificacion === 'function') mostrarNotificacion('❌ Datos no cargados; no se ha guardado', 'error');
+        return Promise.resolve(false);
     }
-    
-    return true;
+    const datosSeguros = asegurarEstructuraCompleta(datos);
+    guardarDatosLocales(datosSeguros);
+    const copia = JSON.parse(JSON.stringify({ ...datosSeguros, clientes: clientesHistoricosAppData }));
+    const versionSesion = versionSesionDatos;
+    colaGuardados = colaGuardados.then(async () => {
+        if (versionSesion !== versionSesionDatos) throw new Error('La sesión cambió antes del guardado.');
+        const { error } = await inicializarSupabase()
+            .from(TABLA_DATOS)
+            .upsert({ id: ID_FIJO, data: copia, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        if (error) throw error;
+        return true;
+    }).catch(error => {
+        console.error('Error guardando en Supabase:', error);
+        if (typeof mostrarNotificacion === 'function') mostrarNotificacion('❌ No se guardaron los datos en Supabase. Conserva esta pestaña y reintenta.', 'error');
+        return false;
+    });
+    return colaGuardados;
+}
+
+async function guardarClienteSupabase(cliente, codigoAnterior) {
+    if (!datosInicialesCargados) throw new Error('Los datos todavía no se han cargado.');
+    const versionSesion = versionSesionDatos;
+    const tabla = inicializarSupabase().from('clientes_reordenados');
+    const fila = clienteParaSupabase(cliente);
+    const consulta = codigoAnterior
+        ? tabla.update(fila).eq('codigo_listado', codigoAnterior).eq('id_app', cliente.id)
+        : tabla.insert(fila);
+    const { data, error } = await consulta.select();
+    if (error) throw error;
+    if (versionSesion !== versionSesionDatos) throw new Error('La sesión se cerró durante el guardado.');
+    if (!data || data.length !== 1) throw new Error('No se ha podido confirmar el guardado del cliente.');
+    const datos = cargarDatos();
+    const indice = datos.clientes.findIndex(c => c.id === cliente.id);
+    if (indice < 0) datos.clientes.push(clienteDesdeSupabase(data[0]));
+    else datos.clientes[indice] = clienteDesdeSupabase(data[0]);
+    guardarDatosLocales(datos);
+}
+
+function limpiarDatosSesion() {
+    versionSesionDatos++;
+    datosInicialesCargados = false;
+    datosEnMemoria = null;
+    clientesHistoricosAppData = [];
+    usuarioSesionDatos = null;
+    try { localStorage.removeItem('qualityPizzafresh_datos'); } catch (error) { console.error(error); }
 }
 
 // --- FUNCIONES AUXILIARES ---

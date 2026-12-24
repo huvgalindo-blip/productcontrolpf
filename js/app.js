@@ -5,6 +5,7 @@
  */
 
 const APP_VERSION = '1.3.0';
+let eventosConfigurados = false;
 
 async function inicializarApp() {
     console.log('');
@@ -15,12 +16,24 @@ async function inicializarApp() {
     console.log('🍕 ============================================');
 
     // --- 1. ESPERAR A LOS DATOS DE SUPABASE ---
+    const client = inicializarSupabase();
+    if (!client) {
+        mostrarPantallaLogin('No se pudo cargar Supabase. Comprueba la conexión y recarga.');
+        return;
+    }
     let datos = null;
     try {
+        const { data: sesion, error } = await client.auth.getSession();
+        if (error) throw error;
+        if (!sesion.session) {
+            mostrarPantallaLogin();
+            return;
+        }
         datos = await cargarDatosIniciales();
-        console.log('☁️ Datos sincronizados con Supabase (o caché local)');
     } catch (error) {
         console.error('❌ Error crítico cargando datos iniciales:', error);
+        mostrarPantallaLogin('No se pudieron cargar los datos. Comprueba la conexión y vuelve a iniciar sesión.');
+        return;
     }
 
     // --- 2. Verificar módulos críticos ---
@@ -37,6 +50,7 @@ async function inicializarApp() {
 
     if (modulosFaltantes.length > 0) {
         console.error('❌ Faltan módulos:', modulosFaltantes);
+        document.getElementById('app').style.display = 'block';
         const container = document.getElementById('vista-container');
         if (container) {
             container.innerHTML = `
@@ -66,7 +80,13 @@ async function inicializarApp() {
     }
 
     // --- 4. Configurar eventos y arrancar ---
-    configurarEventos();
+    if (!eventosConfigurados) {
+        configurarEventos();
+        eventosConfigurados = true;
+    }
+    const overlay = document.getElementById('login-overlay');
+    if (overlay) overlay.style.display = 'none';
+    document.getElementById('app').style.display = 'block';
     cambiarVista('produccion');
 
     // --- 5. SINCRONIZACIÓN EN TIEMPO REAL (DESACTIVADA TEMPORALMENTE) ---
@@ -78,4 +98,18 @@ async function inicializarApp() {
     console.log('✅ Aplicación inicializada correctamente');
 }
 
-document.addEventListener('DOMContentLoaded', inicializarApp);
+document.addEventListener('DOMContentLoaded', () => {
+    const client = inicializarSupabase();
+    if (client) {
+        client.auth.onAuthStateChange((evento, sesion) => {
+            if (evento === 'SIGNED_OUT') {
+                limpiarDatosSesion();
+                mostrarPantallaLogin('Sesión cerrada. Vuelve a iniciar sesión.');
+            } else if (evento === 'SIGNED_IN' && usuarioSesionDatos && sesion?.user?.id !== usuarioSesionDatos) {
+                limpiarDatosSesion();
+                location.reload();
+            }
+        });
+    }
+    inicializarApp();
+});

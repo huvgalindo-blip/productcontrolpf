@@ -1,6 +1,14 @@
 # productcontrolpf
 App de control de producción de Quality Pizzafresh
 
+## Acceso y datos
+
+Accede con el correo y la contraseña de un usuario existente de Supabase Auth. Las políticas de `app_data` y `clientes_reordenados` deben permitir las operaciones necesarias al rol `authenticated`. La aplicación necesita conexión para iniciar; no sustituye los datos de la nube por una copia local si falla la carga.
+
+Los clientes se leen y editan en `clientes_reordenados`; `id_app` conserva la relación con los pedidos existentes. Cuando un campo de la tabla es nulo, se recupera del cliente histórico correspondiente, si existe. Productos, producción y configuración permanecen en la fila 1 de `app_data`. La antigua lista de clientes de esa fila se conserva sin actualizar como histórico. No se aplica el seed de clientes.
+
+El backup exportado incluye ambas fuentes, pero al importarlo solo se restauran los datos de `app_data`, no los clientes de la tabla. El reseteo tampoco modifica esos clientes. Para restaurarlos, utiliza un procedimiento de copia de seguridad de Supabase. Los avisos de error de sincronización indican que los cambios no se han confirmado en la nube.
+
 ## Stock de productos terminados
 
 En Producción, indica las unidades producidas y el stock real de cada producto. Los pedidos se consideran unidades vendidas y el restante teórico es stock inicial + producidas − vendidas. Un campo vacío significa que no se ha introducido el dato; introduce 0 cuando corresponda. Si no se conoce el stock inicial o las unidades producidas, no se calcula la merma. Su porcentaje tampoco se calcula cuando la producción es cero.

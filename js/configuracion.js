@@ -98,16 +98,12 @@ function renderizarConfiguracion() {
                     <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); max-width: 600px;">
                         <h3 style="margin-bottom: 15px; color: var(--secondary);">🛠️ Copias de Seguridad</h3>
                         <p style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 15px;">
-                            Exporta un archivo con todos tus datos para guardarlo. Podrás importarlo después para restaurar el estado.
+                            El archivo incluye clientes y datos de producción. La importación restaura solo los datos de app_data; no modifica clientes.
                         </p>
                         <div class="flex gap-10" style="flex-wrap: wrap;">
                             <button class="btn btn-primary" onclick="exportarBackupJSON()">📥 Exportar Backup</button>
                             <button class="btn btn-secondary" onclick="importarBackupJSON()">📤 Importar Backup</button>
-                            <button class="btn btn-warning" onclick="restaurarBackupUI()">🔄 Restaurar Backup</button>
                         </div>
-                        <p style="font-size: 0.75rem; color: var(--text-light); margin-top: 10px;">
-                            ℹ️ El backup se guarda automáticamente en cada cambio. "Restaurar Backup" recupera el último estado guardado en este navegador.
-                        </p>
                     </div>
                 </div>
             `;
@@ -257,7 +253,7 @@ function importarBackupJSON() {
     input.click();
 }
 
-function procesarImportacionBackup(datos) {
+async function procesarImportacionBackup(datos) {
     if (!datos || typeof datos !== 'object') {
         mostrarNotificacion('❌ El archivo no contiene datos válidos', 'error');
         return;
@@ -275,31 +271,15 @@ function procesarImportacionBackup(datos) {
                 `• Clientes: ${totalClientes}\n` +
                 `• Productos: ${totalProductos}\n` +
                 `• Días de producción: ${totalDias}\n\n` +
-                `Se sobrescribirán los datos actuales.`;
+                `Se sobrescribirán los datos de producción, productos y configuración. Los clientes actuales no se modificarán.`;
 
     if (!confirm(msg)) return;
 
     const datosSeguros = asegurarEstructuraDatos(datos);
-    guardarDatos(datosSeguros);
-    mostrarNotificacion('✅ Backup importado correctamente', 'success');
-    renderizarConfiguracion();
-}
-
-// ============================================================
-// 5. RESTAURAR BACKUP AUTOMÁTICO
-// ============================================================
-
-function restaurarBackupUI() {
-    if (!confirm('⚠️ ¿Restaurar el último backup automático?\n\nSe sobrescribirán los datos actuales.')) {
-        return;
-    }
-
-    const ok = restaurarBackup();
-    if (ok) {
-        mostrarNotificacion('✅ Backup restaurado correctamente', 'success');
+    datosSeguros.clientes = cargarDatos().clientes;
+    if (await guardarDatos(datosSeguros)) {
+        mostrarNotificacion('✅ Backup importado correctamente; clientes sin modificar', 'success');
         renderizarConfiguracion();
-    } else {
-        mostrarNotificacion('❌ No se pudo restaurar el backup', 'error');
     }
 }
 
@@ -307,24 +287,18 @@ function restaurarBackupUI() {
 // 6. RESETEAR DATOS
 // ============================================================
 
-function resetearDatos() {
-    if (!confirm('⚠️ ¿Resetear TODOS los datos?\n\nSe perderán todos los pedidos, órdenes de amasado y configuración.')) {
+async function resetearDatos() {
+    if (!confirm('⚠️ ¿Resetear los datos de producción?\n\nSe perderán productos, pedidos, órdenes de amasado y configuración. Los clientes no se modificarán.')) {
         return;
     }
     if (!confirm('⚠️ ¿Estás COMPLETAMENTE seguro?\n\nEsta acción no se puede deshacer.')) {
         return;
     }
 
-    try {
-        const actual = localStorage.getItem(CONSTANTES.CLAVE_LOCALSTORAGE);
-        if (actual) {
-            localStorage.setItem(CONSTANTES.CLAVE_BACKUP, actual);
-        }
-    } catch (e) { /* silencioso */ }
-
-    const datosDefecto = clonarProfundo(DATOS_POR_DEFECTO);
-    guardarDatos(datosDefecto);
-
-    mostrarNotificacion('✅ Datos reseteados correctamente', 'success');
-    renderizarConfiguracion();
+    const datosDefecto = obtenerEstructuraVacia();
+    datosDefecto.clientes = cargarDatos().clientes;
+    if (await guardarDatos(datosDefecto)) {
+        mostrarNotificacion('✅ Datos reseteados correctamente', 'success');
+        renderizarConfiguracion();
+    }
 }

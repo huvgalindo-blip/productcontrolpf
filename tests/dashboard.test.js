@@ -18,12 +18,13 @@ function cargarScripts(datos) {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     const necesarios = ['js/datos.js', 'js/utilidades.js', 'js/produccion.js', 'js/dashboard.js'];
     const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
-        .map(match => match[1])
+        .map(match => match[1].split('?')[0])
         .filter(src => necesarios.includes(src));
     assert.deepEqual(scripts, necesarios);
     for (const script of scripts) {
         vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), contexto, { filename: script });
     }
+    vm.runInContext('cargarDatos = () => asegurarEstructuraCompleta(JSON.parse(localStorage.getItem()));', contexto);
     return { contexto, container, errores };
 }
 

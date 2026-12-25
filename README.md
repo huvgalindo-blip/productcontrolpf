@@ -7,6 +7,8 @@ Accede con el correo y la contraseña de un usuario existente de Supabase Auth. 
 
 Los clientes se leen y editan en `clientes_reordenados`; `id_app` conserva la relación con los pedidos existentes. Cuando un campo de la tabla es nulo, se recupera del cliente histórico correspondiente, si existe. Productos, producción y configuración permanecen en la fila 1 de `app_data`. La antigua lista de clientes de esa fila se conserva sin actualizar como histórico. No se aplica el seed de clientes.
 
+El ID de PrestaShop es opcional: admite enteros entre 1 y 2147483647; al dejarlo vacío se guarda como NULL, sin recuperar un valor histórico. Para ordenar los resultados filtrados antes de paginarlos, pulsa las cabeceras Código, Nombre, Población o País; vuelve a pulsar para invertir el orden.
+
 El backup exportado incluye ambas fuentes, pero al importarlo solo se restauran los datos de `app_data`, no los clientes de la tabla. El reseteo tampoco modifica esos clientes. Para restaurarlos, utiliza un procedimiento de copia de seguridad de Supabase. Los avisos de error de sincronización indican que los cambios no se han confirmado en la nube.
 
 ## Stock de productos terminados

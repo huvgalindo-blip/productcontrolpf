@@ -8,6 +8,7 @@ function crearClienteVacio() {
     return {
         id: 0,
         codigo: "",
+        idClientePS: null,
         nombre: "",
         categoria: "Envío 24 horas",
         activo: true,
@@ -68,6 +69,25 @@ let filtroBusquedaClientes = '';
 let filtroCategoriaClientes = '';
 let paginaActualClientes = 1;
 let clientesPorPagina = 200;
+let ordenClientes = { campo: '', ascendente: true };
+const comparadorClientes = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+function cambiarOrdenClientes(campo) {
+    if (!['codigo', 'nombre', 'poblacion', 'pais'].includes(campo)) return;
+    ordenClientes = {
+        campo,
+        ascendente: ordenClientes.campo === campo ? !ordenClientes.ascendente : true
+    };
+    paginaActualClientes = 1;
+    renderizarClientes();
+}
+
+function cabeceraOrdenClientes(campo, etiqueta) {
+    const activo = ordenClientes.campo === campo;
+    const direccion = activo ? (ordenClientes.ascendente ? 'ascending' : 'descending') : 'none';
+    const indicador = activo ? (ordenClientes.ascendente ? ' ▲' : ' ▼') : '';
+    return `<th aria-sort="${direccion}"><button type="button" onclick="cambiarOrdenClientes('${campo}')" style="background: none; border: 0; color: inherit; font: inherit; cursor: pointer;">${etiqueta}${indicador}</button></th>`;
+}
 
 const banderasPaisesClientes = new Map([
     ['España', '🇪🇸'], ['Portugal', '🇵🇹'], ['Francia', '🇫🇷'],
@@ -89,6 +109,14 @@ function renderizarClientes() {
 
     if (filtroCategoriaClientes) {
         clientesFiltrados = clientesFiltrados.filter(c => c.categoria === filtroCategoriaClientes);
+    }
+
+    if (ordenClientes.campo) {
+        const { campo, ascendente } = ordenClientes;
+        clientesFiltrados = [...clientesFiltrados].sort((a, b) => {
+            const valor = cliente => String(cliente[campo] || (campo === 'pais' ? 'España' : ''));
+            return comparadorClientes.compare(valor(a), valor(b)) * (ascendente ? 1 : -1);
+        });
     }
     
     const totalFiltrados = clientesFiltrados.length;
@@ -158,6 +186,10 @@ function renderizarClientes() {
                     <div class="form-group">
                         <label for="cliente-codigo">Código *</label>
                         <input type="text" id="cliente-codigo" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="cliente-idClientePS">ID PrestaShop</label>
+                        <input type="text" inputmode="numeric" id="cliente-idClientePS" placeholder="Opcional">
                     </div>
                     <div class="form-group">
                         <label for="cliente-nombre">Nombre *</label>
@@ -231,11 +263,12 @@ function renderizarClientes() {
                 <table>
                     <thead>
                         <tr>
-                            <th>Código</th>
-                            <th>Nombre</th>
+                            ${cabeceraOrdenClientes('codigo', 'Código')}
+                            <th>ID PrestaShop</th>
+                            ${cabeceraOrdenClientes('nombre', 'Nombre')}
                             <th>Categoría (Editable)</th>
-                            <th>Población</th>
-                            <th>País</th>
+                            ${cabeceraOrdenClientes('poblacion', 'Población')}
+                            ${cabeceraOrdenClientes('pais', 'País')}
                             <th>Estado</th>
                             <th>Acciones</th>
                         </tr>
@@ -244,12 +277,13 @@ function renderizarClientes() {
     `;
 
     if (clientesEnPagina.length === 0) {
-        html += `<tr><td colspan="7" class="text-center" style="padding: 30px; color: #999;">No se encontraron clientes con ese criterio</td></tr>`;
+        html += `<tr><td colspan="8" class="text-center" style="padding: 30px; color: #999;">No se encontraron clientes con ese criterio</td></tr>`;
     } else {
         clientesEnPagina.forEach(cliente => {
             html += `
                 <tr>
                     <td><strong>${escaparHTML(cliente.codigo)}</strong></td>
+                    <td>${cliente.idClientePS == null ? '—' : escaparHTML(String(cliente.idClientePS))}</td>
                     <td>${escaparHTML(cliente.nombre)}</td>
                     <td>
                         <select onchange="cambiarCategoriaRapida(${cliente.id}, this.value)" style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.8rem; background: ${getBgColorCat(cliente.categoria)}; color: ${getTextColorCat(cliente.categoria)}; font-weight: 600; max-width: 180px; cursor: pointer;">
@@ -356,7 +390,7 @@ function mostrarFormularioCliente() {
     container.style.display = 'block';
     document.getElementById('form-cliente-titulo').textContent = 'Añadir Cliente';
     
-    const campos = ['codigo', 'nombre', 'razonSocial', 'cif', 'direccion', 'poblacion', 'codigoPostal', 'provincia', 'telefono', 'movil', 'email', 'personaContacto', 'diasPago', 'formaPago', 'descuento', 'observaciones'];
+    const campos = ['codigo', 'idClientePS', 'nombre', 'razonSocial', 'cif', 'direccion', 'poblacion', 'codigoPostal', 'provincia', 'telefono', 'movil', 'email', 'personaContacto', 'diasPago', 'formaPago', 'descuento', 'observaciones'];
     campos.forEach(campo => {
         const el = document.getElementById(`cliente-${campo}`);
         if (el) el.value = '';
@@ -395,10 +429,10 @@ function editarCliente(id) {
     document.getElementById('form-cliente-container').style.display = 'block';
     document.getElementById('form-cliente-titulo').textContent = 'Editar Cliente';
     
-    const campos = ['codigo', 'nombre', 'razonSocial', 'cif', 'direccion', 'poblacion', 'codigoPostal', 'provincia', 'telefono', 'movil', 'email', 'personaContacto', 'diasPago', 'formaPago', 'descuento', 'observaciones'];
+    const campos = ['codigo', 'idClientePS', 'nombre', 'razonSocial', 'cif', 'direccion', 'poblacion', 'codigoPostal', 'provincia', 'telefono', 'movil', 'email', 'personaContacto', 'diasPago', 'formaPago', 'descuento', 'observaciones'];
     campos.forEach(campo => {
         const el = document.getElementById(`cliente-${campo}`);
-        if (el) el.value = cliente[campo] || '';
+        if (el) el.value = cliente[campo] ?? '';
     });
     document.getElementById('cliente-categoria').value = cliente.categoria || 'Envío 24 horas';
     seleccionarPaisCliente(cliente.pais || 'España');
@@ -418,9 +452,15 @@ async function guardarCliente() {
     const nombre = document.getElementById('cliente-nombre').value.trim();
     const categoria = document.getElementById('cliente-categoria').value;
     const editandoId = document.getElementById('cliente-editando-id').value;
+    const idClientePSTexto = document.getElementById('cliente-idClientePS').value.trim();
 
     if (!codigo || !nombre) {
         mostrarNotificacion('❌ Código y nombre son obligatorios', 'error');
+        return;
+    }
+    const idClientePS = idClientePSTexto === '' ? null : Number(idClientePSTexto);
+    if (idClientePS !== null && (!/^\d+$/.test(idClientePSTexto) || !Number.isInteger(idClientePS) || idClientePS < 1 || idClientePS > 2147483647)) {
+        mostrarNotificacion('❌ El ID de PrestaShop debe ser un entero positivo entre 1 y 2147483647, o estar vacío', 'error');
         return;
     }
 
@@ -428,6 +468,7 @@ async function guardarCliente() {
     if (!Array.isArray(datos.clientes)) datos.clientes = [];
 
     const camposExtra = {
+        idClientePS,
         pais: document.getElementById('cliente-pais').value,
         razonSocial: document.getElementById('cliente-razonSocial')?.value.trim() || '',
         cif: document.getElementById('cliente-cif')?.value.trim() || '',

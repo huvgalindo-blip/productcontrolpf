@@ -109,17 +109,26 @@ test('no inicia con clientes vacíos si existen clientes históricos', async () 
     assert.equal(app.escrituras.length, 0);
 });
 
-test('actualiza clientes por código e id sin sobrescribir campos PS', async () => {
-    const app = crearApp({ filas: [{ codigo_listado: 'A', descripcion_listado: 'Antes', id_app: 42, activo: true }] });
+test('lee y guarda el ID de PrestaShop sin sobrescribir los demás campos PS', async () => {
+    const app = crearApp({
+        filas: [{ codigo_listado: 'A', descripcion_listado: 'Antes', id_app: 42, id_cliente_ps: 12, activo: true }],
+        appData: { clientes: [{ id: 42, idClientePS: 99 }], productos: [] }
+    });
     const datos = await app.contexto.cargarDatosIniciales();
-    const cliente = { ...datos.clientes[0], codigo: 'B', nombre: 'Después', categoria: 'Distribución propia' };
+    assert.equal(datos.clientes[0].idClientePS, 12);
+    const cliente = { ...datos.clientes[0], codigo: 'B', nombre: 'Después', categoria: 'Distribución propia', idClientePS: null };
     await app.contexto.guardarClienteSupabase(cliente, 'A');
     const escritura = app.escrituras[0];
     assert.deepEqual(escritura.filtros, [['codigo_listado', 'A'], ['id_app', 42]]);
     assert.equal(escritura.fila.codigo_listado, 'B');
     assert.equal(escritura.fila.descripcion_listado, 'Después');
-    assert.equal('id_cliente_ps' in escritura.fila, false);
+    assert.equal(escritura.fila.id_cliente_ps, null);
+    assert.equal('nombre_ps' in escritura.fila, false);
+    assert.equal(app.contexto.cargarDatos().clientes[0].idClientePS, null);
     assert.equal(app.contexto.cargarDatos().clientes[0].nombre, 'Después');
+    await app.contexto.guardarClienteSupabase({ id: 43, codigo: 'C', nombre: 'Nuevo', idClientePS: 77 });
+    assert.equal(app.escrituras[1].fila.id_cliente_ps, 77);
+    assert.equal(app.contexto.cargarDatos().clientes[1].idClientePS, 77);
 });
 
 test('avisa cuando falla el guardado de app_data', async () => {

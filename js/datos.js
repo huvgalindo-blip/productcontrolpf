@@ -80,6 +80,7 @@ function cargarDatos() {
 
 const CAMPOS_CLIENTE = {
     id: 'id_app', codigo: 'codigo_listado', nombre: 'descripcion_listado',
+    idClientePS: 'id_cliente_ps',
     categoria: 'categoria', razonSocial: 'razon_social', cif: 'cif',
     direccion: 'direccion', poblacion: 'poblacion', pais: 'pais',
     codigoPostal: 'codigo_postal', provincia: 'provincia', telefono: 'telefono',
@@ -99,6 +100,7 @@ function clienteDesdeSupabase(fila) {
     for (const [campo, columna] of Object.entries(CAMPOS_CLIENTE)) {
         cliente[campo] = fila[columna] ?? anterior[campo] ?? null;
     }
+    cliente.idClientePS = fila.id_cliente_ps ?? null;
     cliente.id = id;
     cliente.nombre = cliente.nombre ?? fila.nombre_ps ?? '';
     cliente.poblacion = cliente.poblacion ?? fila.localidad_ps ?? '';

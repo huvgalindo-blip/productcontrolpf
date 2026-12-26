@@ -279,7 +279,8 @@ function comprobarVistaPreviaEtiqueta(iframe) {
 function estilosEtiqueta() {
     return `
         * { box-sizing: border-box; }
-        html, body { width: 80mm; height: 68mm; margin: 0; padding: 0; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        html, body { width: 80mm; height: 68mm; box-sizing: border-box; overflow: hidden; margin: 0; padding: 0; font-family: Arial, sans-serif; color: #000; background: #fff; }
+        @media print { html, body { height: auto; overflow: visible; } }
         .etiqueta { width: 80mm; height: 68mm; box-sizing: border-box; padding: ${MARGEN_TOTAL_MM}mm; overflow: hidden; break-after: page; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         .etiqueta:last-child { break-after: auto; page-break-after: auto; }
         .contenido-etiqueta { height: 100%; display: flex; flex-direction: column; font-size: 6pt; line-height: 1.05; overflow-wrap: anywhere; }
@@ -400,7 +401,7 @@ function imprimirEtiquetaDirecto() {
         ventana.document.write(`
             <!DOCTYPE html><html lang="${e.idioma}"><head><meta charset="UTF-8"><title>Imprimir</title>
             <style>
-                @page { size: 80mm 68mm; margin: 0; }
+                @page { margin: 0; }
                 ${estilosEtiqueta()}
             </style></head><body>
                 ${Array(e.copias).fill(etiquetaHTML).join('')}

@@ -44,7 +44,8 @@ test('la vista previa y la impresión usan la misma etiqueta horizontal de dos c
     assert.match(vista, /overflow-x:auto/);
     assert.match(vista, /columnas-etiqueta/);
     assert.ok(vista.includes(contexto.escaparHTML(estilos)));
-    assert.match(estilos, /html, body \{ width: 80mm; height: 68mm; margin: 0; padding: 0;/);
+    assert.match(estilos, /html, body \{ width: 80mm; height: 68mm; box-sizing: border-box; overflow: hidden; margin: 0; padding: 0;/);
+    assert.match(estilos, /@media print \{ html, body \{ height: auto; overflow: visible; \} \}/);
     assert.doesNotMatch(estilos, /transform\s*:\s*rotate|writing-mode\s*:/i);
     assert.match(estilos, /\.etiqueta \{ width: 80mm; height: 68mm; box-sizing: border-box; padding: 1\.5mm; overflow: hidden;/);
     assert.match(estilos, /grid-template-columns: minmax\(0, 55fr\) minmax\(0, 45fr\); gap: 1mm/);
@@ -52,7 +53,8 @@ test('la vista previa y la impresión usan la misma etiqueta horizontal de dos c
     assert.match(estilos, /\.tabla-nut \{ width: 100%; max-width: 100%; table-layout: fixed;/);
     assert.match(estilos, /padding: 0\.1mm 0\.3mm; overflow-wrap: anywhere;/);
     contexto.imprimirEtiquetaDirecto();
-    assert.match(ventana.document.html, /@page \{ size: 80mm 68mm; margin: 0; \}/);
+    assert.match(ventana.document.html, /@page \{ margin: 0; \}/);
+    assert.doesNotMatch(ventana.document.html, /@page\s*\{[^}]*\bsize\s*:/);
     assert.ok(ventana.document.html.includes(estilos));
     assert.equal((ventana.document.html.match(/class="columnas-etiqueta"/g) || []).length, 2);
     ventana.document.contenido = { scrollHeight: 200, clientHeight: 200, scrollWidth: 250, clientWidth: 250 };

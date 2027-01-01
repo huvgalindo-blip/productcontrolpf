@@ -11,6 +11,12 @@ El ID de PrestaShop es opcional: admite enteros entre 1 y 2147483647; al dejarlo
 
 El backup exportado incluye ambas fuentes, pero al importarlo solo se restauran los datos de `app_data`, no los clientes de la tabla. El reseteo tampoco modifica esos clientes. Para restaurarlos, utiliza un procedimiento de copia de seguridad de Supabase. Los avisos de error de sincronización indican que los cambios no se han confirmado en la nube.
 
+## Campos PrestaShop en productos
+
+Cada producto admite ID, referencia y precio sin impuestos de PrestaShop (informativo, no interviene en cálculos). No se permiten ID repetidos; las referencias duplicadas generan un aviso.
+
+En Productos, «Importar PrestaShop (CSV)» lee el CSV de productos exportado de PrestaShop y propone las coincidencias. Revísalas, marca las dudosas si son correctas y pulsa «Aplicar»; hasta entonces no se guarda nada. Solo cambia esos tres campos. Exporta antes un backup desde Config.
+
 ## Stock de productos terminados
 
 En Producción, indica las unidades producidas y el stock real de cada producto. Los pedidos se consideran unidades vendidas y el restante teórico es stock inicial + producidas − vendidas. Un campo vacío significa que no se ha introducido el dato; introduce 0 cuando corresponda. Si no se conoce el stock inicial o las unidades producidas, no se calcula la merma. Su porcentaje tampoco se calcula cuando la producción es cero.

@@ -24,8 +24,41 @@ function crearProductoVacio() {
         alergenosPT: "",
         alergenosFR: "",
         alergenosEN: "",
-        nutricional: null
+        nutricional: null,
+        idPrestaShop: null,
+        referenciaPrestaShop: null,
+        precioPrestaShopSinImpuestos: null
     };
+}
+
+// Devuelve los tres campos normalizados (vacío → null) o un texto de error.
+function leerCamposPrestaShop(idTexto, referenciaTexto, precioTexto) {
+    const id = String(idTexto ?? '').trim();
+    const referencia = String(referenciaTexto ?? '').trim();
+    const precio = String(precioTexto ?? '').trim();
+    if (id && !(/^\d+$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) > 0)) {
+        return { error: 'El ID PrestaShop debe ser un entero positivo' };
+    }
+    if (precio && !/^\d+([.,]\d+)?$/.test(precio)) {
+        return { error: 'El precio PrestaShop debe ser un número decimal' };
+    }
+    return {
+        campos: {
+            idPrestaShop: id ? Number(id) : null,
+            referenciaPrestaShop: referencia || null,
+            precioPrestaShopSinImpuestos: precio ? precio.replace(',', '.') : null
+        }
+    };
+}
+
+function idsPrestaShopRepetidos(productos) {
+    const ids = productos.map(p => p.idPrestaShop).filter(id => id != null).map(Number);
+    return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+}
+
+function referenciasPrestaShopRepetidas(productos) {
+    const referencias = productos.map(p => String(p.referenciaPrestaShop || '').toLowerCase()).filter(Boolean);
+    return [...new Set(referencias.filter((ref, i) => referencias.indexOf(ref) !== i))];
 }
 
 function asegurarEstructuraProducto(producto) {
@@ -96,7 +129,11 @@ function renderizarProductos() {
                             : ''}
                     </span>
                 </div>
-                <button class="btn btn-primary" onclick="mostrarFormularioProducto()">➕ Añadir Producto</button>
+                <div class="flex gap-10">
+                    <label class="btn btn-secondary" for="prestashop-csv">📥 Importar PrestaShop (CSV)</label>
+                    <input type="file" id="prestashop-csv" accept=".csv" style="display: none;" onchange="abrirImportacionPrestaShop(this)">
+                    <button class="btn btn-primary" onclick="mostrarFormularioProducto()">➕ Añadir Producto</button>
+                </div>
             </div>
 
             ${productosSinTipoBola.length > 0 ? `
@@ -136,6 +173,18 @@ function renderizarProductos() {
                         <label for="producto-unidadesPorPaquete">Unidades por paquete (etiqueta)</label>
                         <input type="number" step="1" min="1" id="producto-unidadesPorPaquete" value="1" placeholder="Ej: 5">
                     </div>
+                    <div class="form-group">
+                        <label for="producto-idPrestaShop">ID PrestaShop</label>
+                        <input type="text" inputmode="numeric" id="producto-idPrestaShop">
+                    </div>
+                    <div class="form-group">
+                        <label for="producto-referenciaPrestaShop">Referencia PrestaShop</label>
+                        <input type="text" id="producto-referenciaPrestaShop">
+                    </div>
+                    <div class="form-group">
+                        <label for="producto-precioPrestaShopSinImpuestos">Precio PrestaShop sin imp. (informativo)</label>
+                        <input type="text" inputmode="decimal" id="producto-precioPrestaShopSinImpuestos">
+                    </div>
                 </div>
                 <input type="hidden" id="producto-editando-id">
                 <div class="flex gap-10">
@@ -155,6 +204,7 @@ function renderizarProductos() {
                             <th>Precio Coste</th>
                             <th>Precio Venta</th>
                             <th>Margen</th>
+                            <th>PrestaShop</th>
                             <th>Estado</th>
                             <th>Acciones</th>
                         </tr>
@@ -165,7 +215,7 @@ function renderizarProductos() {
     if (datos.productos.length === 0) {
         html += `
             <tr>
-                <td colspan="9" class="text-center" style="padding: 30px; color: #999;">
+                <td colspan="10" class="text-center" style="padding: 30px; color: #999;">
                     No hay productos registrados
                 </td>
             </tr>
@@ -191,6 +241,7 @@ function renderizarProductos() {
                     <td style="color: ${margen > 30 ? 'var(--success)' : margen > 15 ? 'var(--warning)' : 'var(--error)'}">
                         ${margen}%
                     </td>
+                    <td style="font-size: 0.8rem;">${resumenPrestaShop(producto)}</td>
                     <td>
                         <span style="color: ${producto.activo ? 'var(--success)' : 'var(--error)'}">
                             ${producto.activo ? '✅ Activo' : '❌ Inactivo'}
@@ -219,6 +270,14 @@ function renderizarProductos() {
     container.innerHTML = html;
 }
 
+function resumenPrestaShop(producto) {
+    const partes = [];
+    if (producto.idPrestaShop != null) partes.push(`ID ${producto.idPrestaShop}`);
+    if (producto.referenciaPrestaShop) partes.push(producto.referenciaPrestaShop);
+    if (producto.precioPrestaShopSinImpuestos) partes.push(`${producto.precioPrestaShopSinImpuestos} € sin imp.`);
+    return partes.length ? partes.map(parte => escaparHTML(String(parte))).join('<br>') : '—';
+}
+
 function mostrarFormularioProducto() {
     document.getElementById('form-producto-container').style.display = 'block';
     document.getElementById('form-producto-titulo').textContent = 'Añadir Producto';
@@ -228,6 +287,9 @@ function mostrarFormularioProducto() {
     document.getElementById('producto-precioVenta').value = '';
     document.getElementById('producto-unidadesPorCaja').value = '10';
     document.getElementById('producto-unidadesPorPaquete').value = '1';
+    document.getElementById('producto-idPrestaShop').value = '';
+    document.getElementById('producto-referenciaPrestaShop').value = '';
+    document.getElementById('producto-precioPrestaShopSinImpuestos').value = '';
     document.getElementById('producto-editando-id').value = '';
     document.getElementById('producto-nombre').focus();
 }
@@ -259,8 +321,30 @@ function guardarProducto() {
         return;
     }
 
+    const { campos: prestaShop, error: errorPrestaShop } = leerCamposPrestaShop(
+        document.getElementById('producto-idPrestaShop').value,
+        document.getElementById('producto-referenciaPrestaShop').value,
+        document.getElementById('producto-precioPrestaShopSinImpuestos').value
+    );
+    if (errorPrestaShop) {
+        mostrarNotificacion(`❌ ${errorPrestaShop}`, 'error');
+        return;
+    }
+
     const datos = cargarDatos();
     if (!Array.isArray(datos.productos)) datos.productos = [];
+
+    const otros = datos.productos.filter(p => p.id !== parseInt(editandoId));
+    const mismoId = prestaShop.idPrestaShop !== null &&
+        otros.find(p => Number(p.idPrestaShop) === prestaShop.idPrestaShop);
+    if (mismoId) {
+        mostrarNotificacion(`❌ El ID PrestaShop ya lo usa "${mismoId.nombre}"`, 'error');
+        return;
+    }
+    const mismaReferencia = otros.find(p => referenciasPrestaShopRepetidas([p, prestaShop]).length);
+    if (mismaReferencia && !confirm(`⚠️ La referencia "${prestaShop.referenciaPrestaShop}" ya la usa "${mismaReferencia.nombre}". ¿Guardar de todos modos?`)) {
+        return;
+    }
 
     if (editandoId) {
         const producto = datos.productos.find(p => p.id === parseInt(editandoId));
@@ -278,6 +362,7 @@ function guardarProducto() {
             producto.precioVenta = precioVenta;
             producto.unidadesPorCaja = unidadesPorCaja;
             producto.unidadesPorPaquete = unidadesPorPaquete;
+            Object.assign(producto, prestaShop);
             guardarDatos(datos);
             mostrarNotificacion('✅ Producto actualizado correctamente', 'success');
         }
@@ -295,6 +380,7 @@ function guardarProducto() {
             precioVenta,
             unidadesPorCaja,
             unidadesPorPaquete,
+            ...prestaShop,
             activo: true
         });
         datos.productos.push(nuevoProducto);
@@ -322,6 +408,9 @@ function editarProducto(id) {
     document.getElementById('producto-precioVenta').value = producto.precioVenta;
     document.getElementById('producto-unidadesPorCaja').value = producto.unidadesPorCaja || 10;
     document.getElementById('producto-unidadesPorPaquete').value = obtenerUnidadesPorPaquete(producto);
+    document.getElementById('producto-idPrestaShop').value = producto.idPrestaShop ?? '';
+    document.getElementById('producto-referenciaPrestaShop').value = producto.referenciaPrestaShop ?? '';
+    document.getElementById('producto-precioPrestaShopSinImpuestos').value = producto.precioPrestaShopSinImpuestos ?? '';
     document.getElementById('producto-editando-id').value = producto.id;
     document.getElementById('producto-nombre').focus();
 }
